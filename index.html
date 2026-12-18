@@ -64,7 +64,7 @@
     position: relative; box-shadow: 0 12px 32px rgba(0,0,0,.6);
     border: 1px solid var(--line);
   }
-  canvas { width: 100%; height: 100%; display: block; }
+  canvas { width: 100%; height: 100%; display: block; touch-action: none; }
   .transport {
     display: flex; align-items: center; gap: 10px; width: 100%;
     padding: 6px 6px 2px; flex-shrink: 0;
@@ -250,6 +250,7 @@ const DEFAULT_CLIPS = () => ([
     sub: "주문 0건 맞고\n플리마켓 나온 사장",
     subEn: "Starting from zero orders.",
     sfx: "sparkle", frame: "dot_heart", motion: "zoom", sticker: "cat",
+    subX: 270, subY: 235, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
     ttsBlobUrl: null, ttsBuffer: null
   },
   {
@@ -258,6 +259,7 @@ const DEFAULT_CLIPS = () => ([
     sub: "손님들이 실물 보자마자\n바로 착용해 봄",
     subEn: "Everyone tried it on right away.",
     sfx: "wow", frame: "full", motion: "highlight", sticker: "sparkle",
+    subX: 270, subY: 235, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
     ttsBlobUrl: null, ttsBuffer: null
   },
   {
@@ -266,6 +268,7 @@ const DEFAULT_CLIPS = () => ([
     sub: "써지컬 316L은\n직접 봐야 진가가 나옴",
     subEn: "316L Surgical Steel · BLINGNANA",
     sfx: "tada", frame: "vignette", motion: "flash", sticker: "party",
+    subX: 270, subY: 235, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
     ttsBlobUrl: null, ttsBuffer: null
   }
 ]);
@@ -388,6 +391,7 @@ document.getElementById("fileInput").addEventListener("change", async e => {
       duration: Number(dur.toFixed(1)), speed: 1.0, mute: true,
       comment: "포인트 한 줄", sub: "자막을 입력하세요", subEn: "",
       sfx: "pop", frame: "full", motion: "zoom", sticker: "none",
+      subX: 270, subY: 235, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
       ttsBlobUrl: null, ttsBuffer: null
     };
     if (state.clips.length === 3 && state.clips.every(c => c.type === "demo")) {
@@ -570,11 +574,13 @@ function drawFrame(t) {
     cx.fillRect(0, 0, W, H);
   }
 
-  // 스티커 (저작권 프리 캔버스/이모지 팝인)
+  // 스티커 (터치 드래그 위치 + 크기 적용)
   if (clip.sticker && clip.sticker !== "none") {
-    const popS = localT < 0.18 ? 0.5 + (localT / 0.18) * 0.6 : 1.0;
+    const popS = (localT < 0.18 ? 0.5 + (localT / 0.18) * 0.6 : 1.0) * (clip.stickerScale || 1.0);
+    const sx = clip.stickerX ?? (W - 105);
+    const sy = clip.stickerY ?? 620;
     cx.save();
-    cx.translate(W - 105, 620);
+    cx.translate(sx, sy);
     cx.scale(popS, popS);
     cx.textAlign = "center";
     if (clip.sticker === "cat") {
@@ -585,6 +591,12 @@ function drawFrame(t) {
       const map = { sparkle: "✨", fire: "🔥", qmark: "❓❓", coin: "💸", party: "🎉" };
       cx.font = "68px sans-serif";
       cx.fillText(map[clip.sticker] || "✨", 0, 10);
+    }
+    if (dragTarget === "sticker") {
+      cx.strokeStyle = state.accent;
+      cx.lineWidth = 2;
+      cx.setLineDash([5, 4]);
+      cx.strokeRect(-48, -48, 96, 96);
     }
     cx.restore();
   }
@@ -613,72 +625,91 @@ function drawMediaCover(el, boxed) {
 }
 
 function drawSubtitles(clip, W, H, localT) {
-  const baseY = state.subPos === "top" ? 235 : 705;
+  const sx = clip.subX ?? W / 2;
+  const baseY = clip.subY ?? (state.subPos === "top" ? 235 : 705);
+  const sc = clip.subScale || 1.0;
   const fontName = state.font;
 
-  // 짧은 코멘트 (2~5자, 흰 글씨 + 검정 외곽선)
+  if (dragTarget === "sub" && Math.abs(sx - W / 2) < 12) {
+    cx.save();
+    cx.strokeStyle = "rgba(255,107,0,0.65)";
+    cx.lineWidth = 1.5;
+    cx.setLineDash([6, 4]);
+    cx.beginPath(); cx.moveTo(W / 2, 0); cx.lineTo(W / 2, H); cx.stroke();
+    cx.restore();
+  }
+
+  cx.save();
+  cx.translate(sx, baseY);
+  cx.scale(sc, sc);
+
   if (clip.comment) {
     cx.font = `800 22px "${fontName}", Pretendard, sans-serif`;
     cx.textAlign = "center";
     cx.lineWidth = 5;
     cx.strokeStyle = "#000000";
-    cx.strokeText(clip.comment, W / 2, baseY - 36);
+    cx.strokeText(clip.comment, 0, -36);
     cx.fillStyle = "#FFFFFF";
-    cx.fillText(clip.comment, W / 2, baseY - 36);
+    cx.fillText(clip.comment, 0, -36);
   }
 
   const lines = (clip.sub || "").split("\n").filter(Boolean).slice(0, 2);
-  if (!lines.length) return;
-
   cx.font = `800 28px "${fontName}", Pretendard, sans-serif`;
   cx.textAlign = "center";
 
   lines.forEach((line, i) => {
-    const ly = baseY + i * 40;
+    const ly = i * 40;
     const tw = cx.measureText(line).width;
 
     if (clip.motion === "highlight") {
       cx.fillStyle = "rgba(250, 204, 21, 0.85)";
-      cx.fillRect(W / 2 - tw / 2 - 4, ly - 10, tw + 8, 12);
+      cx.fillRect(-tw / 2 - 4, ly - 10, tw + 8, 12);
     }
 
     if (state.subStyle === "white_box") {
       cx.fillStyle = "#FFFFFF";
-      cx.fillRect(W / 2 - tw / 2 - 12, ly - 26, tw + 24, 34);
+      cx.fillRect(-tw / 2 - 12, ly - 26, tw + 24, 34);
       cx.fillStyle = "#111214";
-      cx.fillText(line, W / 2, ly);
+      cx.fillText(line, 0, ly);
     } else if (state.subStyle === "ref_myeme") {
       cx.lineWidth = 7;
       cx.strokeStyle = "#000000";
-      cx.strokeText(line, W / 2, ly);
+      cx.strokeText(line, 0, ly);
       cx.fillStyle = i === 0 ? state.accent : "#FFFFFF";
-      cx.fillText(line, W / 2, ly);
+      cx.fillText(line, 0, ly);
     } else if (state.subStyle === "neon") {
       cx.shadowColor = state.accent;
       cx.shadowBlur = 14;
       cx.fillStyle = "#FFFFFF";
-      cx.fillText(line, W / 2, ly);
+      cx.fillText(line, 0, ly);
       cx.shadowBlur = 0;
     } else {
       cx.lineWidth = 6;
       cx.strokeStyle = "#000000";
-      cx.strokeText(line, W / 2, ly);
+      cx.strokeText(line, 0, ly);
       cx.fillStyle = "#FFFFFF";
-      cx.fillText(line, W / 2, ly);
+      cx.fillText(line, 0, ly);
     }
   });
 
-  // 레퍼런스 릴스 영어 서브 자막 (반투명 검정 박스 + 흰 이탤릭)
   if (state.subStyle === "ref_myeme" && clip.subEn) {
-    const ey = baseY + lines.length * 40 + 6;
+    const ey = lines.length * 40 + 6;
     cx.font = `italic 600 18px Pretendard, sans-serif`;
     const ew = cx.measureText(clip.subEn).width;
     cx.fillStyle = "rgba(0,0,0,0.72)";
-    roundRect(cx, W / 2 - ew / 2 - 12, ey - 20, ew + 24, 28, 6);
+    roundRect(cx, -ew / 2 - 12, ey - 20, ew + 24, 28, 6);
     cx.fill();
     cx.fillStyle = "#FFFFFF";
-    cx.fillText(clip.subEn, W / 2, ey);
+    cx.fillText(clip.subEn, 0, ey);
   }
+
+  if (dragTarget === "sub") {
+    cx.strokeStyle = state.accent;
+    cx.lineWidth = 2;
+    cx.setLineDash([5, 4]);
+    cx.strokeRect(-180, -64, 360, Math.max(90, lines.length * 40 + 48));
+  }
+  cx.restore();
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -873,17 +904,27 @@ function renderDrawer() {
           ${["#FF6B00","#10B981","#FACC15","#EC4899","#FFFFFF"].map(c => `<button class="chip ${state.accent===c?"active":""}" data-col="${c}" style="border:2px solid ${c}">●</button>`).join("")}
         </div>
       </div>
+      <div class="row2">
+        <div class="field"><label class="lbl">자막 크기 (<span id="lblSubScale">${Math.round((clip.subScale||1)*100)}%</span>)</label>
+          <input type="range" id="inSubScale" min="0.6" max="1.6" step="0.05" value="${clip.subScale||1}">
+        </div>
+        <div class="field"><label class="lbl">자막 위치 (화면 터치 이동 가능)</label>
+          <button type="button" class="btn" id="btnCenterSub" style="width:100%">중앙 초기화</button>
+        </div>
+      </div>
       <div class="field"><label class="lbl">무료 폰트 (상업적 이용 가능)</label>
         <div class="chips">${FONTS.map(f => `<button class="chip ${state.font===f.id?"active":""}" data-fn="${f.id}">${f.name}</button>`).join("")}</div>
       </div>
     `;
     document.getElementById("inComment").oninput = e => { clip.comment = e.target.value; drawFrame(state.playhead); renderTimeline(); };
-    document.getElementById("inPos").onchange = e => { state.subPos = e.target.value; drawFrame(state.playhead); };
+    document.getElementById("inPos").onchange = e => { state.subPos = e.target.value; clip.subX = 270; clip.subY = e.target.value === "top" ? 235 : 705; drawFrame(state.playhead); };
     document.getElementById("inSub").oninput = e => { clip.sub = e.target.value; drawFrame(state.playhead); };
     document.getElementById("inSubEn").oninput = e => { clip.subEn = e.target.value; drawFrame(state.playhead); };
     d.querySelectorAll("[data-ss]").forEach(b => b.onclick = () => { state.subStyle = b.dataset.ss; drawFrame(state.playhead); renderDrawer(); });
     d.querySelectorAll("[data-col]").forEach(b => b.onclick = () => { state.accent = b.dataset.col; document.documentElement.style.setProperty("--accent", state.accent); drawFrame(state.playhead); renderDrawer(); });
     d.querySelectorAll("[data-fn]").forEach(b => b.onclick = () => { state.font = b.dataset.fn; drawFrame(state.playhead); renderDrawer(); });
+    document.getElementById("inSubScale").oninput = e => { clip.subScale = Number(e.target.value); document.getElementById("lblSubScale").textContent = Math.round(clip.subScale*100)+"%"; drawFrame(state.playhead); };
+    document.getElementById("btnCenterSub").onclick = () => { clip.subX = 270; clip.subY = state.subPos === "top" ? 235 : 705; drawFrame(state.playhead); toast("자막이 정중앙으로 왔어요!"); };
   }
   else if (state.tab === "fx") {
     d.innerHTML = `
@@ -893,6 +934,14 @@ function renderDrawer() {
       <div class="field"><label class="lbl">화면 모션 &amp; 강조</label>
         <div class="chips">${MOTIONS.map(m => `<button class="chip ${clip.motion===m.id?"active":""}" data-mo="${m.id}">${m.name}</button>`).join("")}</div>
       </div>
+      <div class="row2" style="margin-bottom:8px;">
+        <div class="field" style="margin:0"><label class="lbl">스티커 크기 (<span id="lblStScale">${Math.round((clip.stickerScale||1)*100)}%</span>)</label>
+          <input type="range" id="inStScale" min="0.5" max="2.0" step="0.05" value="${clip.stickerScale||1}">
+        </div>
+        <div class="field" style="margin:0"><label class="lbl">스티커 위치 (화면 터치 이동)</label>
+          <button type="button" class="btn" id="btnCenterSt" style="width:100%">위치 초기화</button>
+        </div>
+      </div>
       <div class="field"><label class="lbl">저작권 프리 밈 스티커</label>
         <div class="chips">${STICKERS.map(s => `<button class="chip ${clip.sticker===s.id?"active":""}" data-st="${s.id}">${s.name}</button>`).join("")}</div>
       </div>
@@ -900,6 +949,8 @@ function renderDrawer() {
     d.querySelectorAll("[data-fr]").forEach(b => b.onclick = () => { clip.frame = b.dataset.fr; drawFrame(state.playhead); renderDrawer(); });
     d.querySelectorAll("[data-mo]").forEach(b => b.onclick = () => { clip.motion = b.dataset.mo; drawFrame(state.playhead); renderDrawer(); });
     d.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { clip.sticker = b.dataset.st; drawFrame(state.playhead); renderDrawer(); });
+    document.getElementById("inStScale").oninput = e => { clip.stickerScale = Number(e.target.value); document.getElementById("lblStScale").textContent = Math.round(clip.stickerScale*100)+"%"; drawFrame(state.playhead); };
+    document.getElementById("btnCenterSt").onclick = () => { clip.stickerX = 435; clip.stickerY = 620; drawFrame(state.playhead); toast("스티커 위치 초기화!"); };
   }
   else if (state.tab === "tts") {
     d.innerHTML = `
@@ -956,6 +1007,66 @@ function renderAll() {
 
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m])); }
 function escapeAttr(s) { return escapeHtml(s); }
+
+
+// 캔버스 터치/마우스 드래그로 자막·스티커 위치 직접 이동
+let dragTarget = null;
+let dragOffX = 0, dragOffY = 0;
+
+function canvasPoint(e) {
+  const rect = cv.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left) * (cv.width / rect.width),
+    y: (e.clientY - rect.top) * (cv.height / rect.height)
+  };
+}
+
+cv.addEventListener("pointerdown", e => {
+  const clip = state.clips[state.sel];
+  if (!clip) return;
+  const pt = canvasPoint(e);
+  const sx = clip.stickerX ?? 435, sy = clip.stickerY ?? 620;
+  const subX = clip.subX ?? 270, subY = clip.subY ?? (state.subPos === "top" ? 235 : 705);
+
+  if (clip.sticker && clip.sticker !== "none" && Math.hypot(pt.x - sx, pt.y - sy) < 65) {
+    dragTarget = "sticker";
+    dragOffX = pt.x - sx;
+    dragOffY = pt.y - sy;
+  } else if (Math.abs(pt.x - subX) < 200 && pt.y > subY - 80 && pt.y < subY + 130) {
+    dragTarget = "sub";
+    dragOffX = pt.x - subX;
+    dragOffY = pt.y - subY;
+  }
+  if (dragTarget) {
+    cv.setPointerCapture(e.pointerId);
+    drawFrame(state.playhead);
+  }
+});
+
+cv.addEventListener("pointermove", e => {
+  if (!dragTarget) return;
+  const clip = state.clips[state.sel];
+  if (!clip) return;
+  const pt = canvasPoint(e);
+  if (dragTarget === "sticker") {
+    clip.stickerX = Math.max(40, Math.min(cv.width - 40, pt.x - dragOffX));
+    clip.stickerY = Math.max(60, Math.min(cv.height - 60, pt.y - dragOffY));
+  } else if (dragTarget === "sub") {
+    let nx = pt.x - dragOffX;
+    if (Math.abs(nx - cv.width / 2) < 12) nx = cv.width / 2; // 중앙 자석 스냅
+    clip.subX = Math.max(80, Math.min(cv.width - 80, nx));
+    clip.subY = Math.max(90, Math.min(cv.height - 110, pt.y - dragOffY));
+  }
+  drawFrame(state.playhead);
+});
+
+function endDrag() {
+  if (!dragTarget) return;
+  dragTarget = null;
+  drawFrame(state.playhead);
+}
+cv.addEventListener("pointerup", endDrag);
+cv.addEventListener("pointercancel", endDrag);
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
 renderAll();
