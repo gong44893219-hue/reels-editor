@@ -389,8 +389,8 @@ document.getElementById("fileInput").addEventListener("change", async e => {
       await new Promise(res => {
         let done = false;
         const finish = () => { if (!done) { done = true; res(); } };
-        el.onloadeddata = () => { dur = Math.min(Math.max(el.duration || 3, 1), 30); finish(); };
-        el.onloadedmetadata = () => { dur = Math.min(Math.max(el.duration || 3, 1), 30); };
+        el.onloadeddata = () => { dur = Math.min(Math.max(el.duration || 3, 1), 60); finish(); };
+        el.onloadedmetadata = () => { dur = Math.min(Math.max(el.duration || 3, 1), 60); };
         el.onerror = finish;
         setTimeout(finish, 2500);
       });
@@ -401,9 +401,9 @@ document.getElementById("fileInput").addEventListener("change", async e => {
     }
     const clip = {
       id: uid(), type: isVid ? "video" : "image", el, name: file.name,
-      duration: Number(dur.toFixed(1)), speed: 1.0, mute: true,
+      startTime: 0, duration: Number(dur.toFixed(1)), speed: 1.0, mute: true,
       comment: "포인트 한 줄", sub: "자막을 입력하세요", subEn: "",
-      sfx: "pop", frame: "full", motion: "zoom", sticker: "none",
+      sfx: "none", frame: "full", motion: "none", sticker: "none",
       subX: 270, subY: 735, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
       ttsBlobUrl: null, ttsBuffer: null
     };
@@ -812,7 +812,7 @@ function startPlay(exportDest = null) {
   const firstInfo = getClipAt(state.playhead);
   if (firstInfo && firstInfo.clip.type === "video" && firstInfo.clip.el) {
     try {
-      firstInfo.clip.el.currentTime = firstInfo.localT;
+      firstInfo.clip.el.currentTime = (firstInfo.clip.startTime || 0) + firstInfo.localT * (firstInfo.clip.speed || 1);
       firstInfo.clip.el.playbackRate = firstInfo.clip.speed || 1;
       firstInfo.clip.el.play().catch(() => {});
     } catch (e) {}
@@ -834,15 +834,18 @@ function startPlay(exportDest = null) {
       state.sel = info.idx;
       renderTimeline();
       state.clips.forEach((c, idx) => {
-        if (idx !== info.idx && c.type === "video" && c.el) {
+        if (idx !== info.idx && c.type === "video" && c.el && c.el !== info.clip.el) {
           try { c.el.pause(); } catch (e) {}
         }
       });
       if (info.clip.type === "video" && info.clip.el) {
         try {
-          info.clip.el.currentTime = info.localT;
+          const targetT = (info.clip.startTime || 0) + info.localT * (info.clip.speed || 1);
+          if (Math.abs(info.clip.el.currentTime - targetT) > 0.35 || info.clip.el.paused) {
+            info.clip.el.currentTime = targetT;
+          }
           info.clip.el.playbackRate = info.clip.speed || 1;
-          info.clip.el.play().catch(() => {});
+          if (info.clip.el.paused) info.clip.el.play().catch(() => {});
         } catch (e) {}
       }
       playSfx(info.clip.sfx, exportDest);
@@ -926,18 +929,90 @@ function renderTimeline() {
   `).join("") + `<button class="add-clip-pill" id="btnAddClip">+ 영상/사진 추가</button>`;
 }
 
-document.getElementById("timeline").addEventListener("click", e => {
-  if (e.target.id === "btnAddClip") return document.getElementById("fileInput").click();
-  const p = e.target.closest("[data-ci]");
-  if (!p) return;
-  state.sel = Number(p.dataset.ci);
-  let acc = 0;
-  for (let i = 0; i < state.sel; i++) acc += Number(state.clips[i].duration) || 2;
-  state.playhead = acc + 0.05;
+function seekToTime(t) {
+  const tot = totalDuration();
+  if (!tot) return;
+  state.playhead = Math.max(0, Math.min(tot - 0.05, t));
+  const info = getClipAt(state.playhead);
+  if (info) {
+    state.sel = info.idx;
+    if (info.clip.type === "video" && info.clip.el) {
+      try {
+        const el = info.clip.el;
+        el.currentTime = (info.clip.startTime || 0) + info.localT * (info.clip.speed || 1);
+        el.onseeked = () => { if (!state.playing) drawFrame(state.playhead); };
+      } catch (e) {}
+    }
+  }
   drawFrame(state.playhead);
   updateTransport();
   renderTimeline();
   renderDrawer();
+}
+
+function splitClipAtPlayhead() {
+  const info = getClipAt(state.playhead);
+  if (!info) return toast("먼저 영상을 올려 주세요!");
+  const { idx, clip, localT, dur } = info;
+  if (localT < 0.3 || dur - localT < 0.3) {
+    return toast("앞뒤가 최소 0.3초는 남게 위치를 옮겨 주세요!");
+  }
+  stopPlay();
+  const cutA = Number(localT.toFixed(1));
+  const cutB = Number((dur - cutA).toFixed(1));
+  const nextStart = Number(((clip.startTime || 0) + cutA * (clip.speed || 1)).toFixed(1));
+  clip.duration = cutA;
+  const newClip = {
+    ...clip,
+    id: uid(),
+    startTime: nextStart,
+    duration: cutB,
+    comment: "",
+    sub: "새 구간 자막",
+    subEn: "",
+    sfx: "none",
+    sticker: "none",
+    ttsBlobUrl: null,
+    ttsBuffer: null
+  };
+  state.clips.splice(idx + 1, 0, newClip);
+  state.sel = idx + 1;
+  renderAll();
+  toast(`${idx + 1}번 컷에서 나눴어요! 이제 구간별로 효과음·자막을 넣으세요`);
+}
+
+function scrubBar(clientX) {
+  const bar = document.getElementById("progBar");
+  const rect = bar.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  seekToTime(ratio * totalDuration());
+}
+const progBarEl = document.getElementById("progBar");
+let scrubbing = false;
+progBarEl.addEventListener("touchstart", e => {
+  if (e.touches.length === 1) { scrubbing = true; stopPlay(); scrubBar(e.touches[0].clientX); e.preventDefault(); }
+}, { passive: false });
+progBarEl.addEventListener("touchmove", e => {
+  if (scrubbing && e.touches.length === 1) { scrubBar(e.touches[0].clientX); e.preventDefault(); }
+}, { passive: false });
+progBarEl.addEventListener("touchend", () => { scrubbing = false; });
+progBarEl.addEventListener("pointerdown", e => {
+  if (e.pointerType === "touch") return;
+  scrubbing = true; stopPlay(); scrubBar(e.clientX);
+});
+window.addEventListener("pointermove", e => {
+  if (scrubbing && e.pointerType !== "touch") scrubBar(e.clientX);
+});
+window.addEventListener("pointerup", () => { scrubbing = false; });
+
+document.getElementById("timeline").addEventListener("click", e => {
+  if (e.target.id === "btnAddClip") return document.getElementById("fileInput").click();
+  const p = e.target.closest("[data-ci]");
+  if (!p) return;
+  const ci = Number(p.dataset.ci);
+  let acc = 0;
+  for (let i = 0; i < ci; i++) acc += Number(state.clips[i].duration) || 2;
+  seekToTime(acc + 0.05);
 });
 
 document.querySelector(".tabs").addEventListener("click", e => {
@@ -955,8 +1030,13 @@ function renderDrawer() {
 
   if (state.tab === "clips") {
     d.innerHTML = `
+      <div class="chips" style="margin-bottom:10px;">
+        <button class="chip active" id="btnSplitClip">✂️ 지금 위치에서 컷 자르기</button>
+        <button class="chip" id="btnAddMedia">+ 영상/사진 추가</button>
+        ${state.clips.length > 1 ? `<button class="chip" id="btnDelClip" style="color:#F87171">이 컷 삭제</button>` : ""}
+      </div>
       <div class="row2">
-        <div class="field"><label class="lbl">컷 길이 (초)</label><input type="number" step="0.2" min="0.5" max="15" id="inDur" value="${clip.duration}"></div>
+        <div class="field"><label class="lbl">컷 길이 (초)</label><input type="number" step="0.2" min="0.5" max="60" id="inDur" value="${clip.duration}"></div>
         <div class="field"><label class="lbl">영상 배속</label>
           <select id="inSpeed">
             <option value="1" ${clip.speed==1?"selected":""}>1.0x</option>
@@ -967,10 +1047,9 @@ function renderDrawer() {
       </div>
       <div class="chips">
         <button class="chip ${clip.mute?"active":""}" id="btnMute">현장음 0 (음소거)</button>
-        <button class="chip" id="btnAddMedia">+ 영상/사진 추가</button>
-        ${state.clips.length > 1 ? `<button class="chip" id="btnDelClip" style="color:#F87171">이 컷 삭제</button>` : ""}
       </div>
     `;
+    document.getElementById("btnSplitClip").onclick = splitClipAtPlayhead;
     document.getElementById("inDur").oninput = e => { clip.duration = Math.max(0.5, Number(e.target.value) || 2); renderTimeline(); updateTransport(); };
     document.getElementById("inSpeed").onchange = e => { clip.speed = Number(e.target.value); };
     document.getElementById("btnMute").onclick = () => { clip.mute = !clip.mute; renderDrawer(); };
