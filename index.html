@@ -264,6 +264,18 @@ let state = {
   playing: false,
   playhead: 0
 };
+let dragTarget = null, dragOffX = 0, dragOffY = 0;
+
+function ensureVideoPool() {
+  let pool = document.getElementById("videoPool");
+  if (!pool) {
+    pool = document.createElement("div");
+    pool.id = "videoPool";
+    pool.style.cssText = "position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;overflow:hidden;";
+    document.body.appendChild(pool);
+  }
+  return pool;
+}
 
 function uid() { return Math.random().toString(36).slice(2, 9); }
 function toast(msg) {
@@ -278,18 +290,25 @@ function toast(msg) {
 let audioCtx = null;
 let masterDest = null;
 function ensureAudio() {
-  if (!audioCtx) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    audioCtx = new AC();
-    masterDest = audioCtx.createMediaStreamDestination();
-  }
-  if (audioCtx.state === "suspended") audioCtx.resume();
+  try {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+      if (typeof audioCtx.createMediaStreamDestination === "function") {
+        masterDest = audioCtx.createMediaStreamDestination();
+      }
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  } catch (e) {}
   return audioCtx;
 }
 
 function playSfx(id, destNode = null) {
   if (!id || id === "none") return;
+  try {
   const ctx = ensureAudio();
+  if (!ctx) return;
   const out = destNode || ctx.destination;
   const now = ctx.currentTime;
 
@@ -343,6 +362,7 @@ function playSfx(id, destNode = null) {
   } else if (id === "tada") {
     [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.38, "triangle", i * 0.08, 0.2));
   }
+  } catch (e) {}
 }
 
 // 파일 업로드 처리
@@ -356,8 +376,24 @@ document.getElementById("fileInput").addEventListener("change", async e => {
     let dur = 3.0;
     if (isVid) {
       el = document.createElement("video");
-      el.src = url; el.muted = true; el.playsInline = true; el.preload = "auto";
-      await new Promise(res => { el.onloadedmetadata = () => { dur = Math.min(Math.max(el.duration || 3, 1), 15); res(); }; el.onerror = res; });
+      el.src = url;
+      el.muted = true;
+      el.defaultMuted = true;
+      el.playsInline = true;
+      el.loop = true;
+      el.setAttribute("playsinline", "");
+      el.setAttribute("webkit-playsinline", "");
+      el.preload = "auto";
+      ensureVideoPool().appendChild(el);
+      el.load();
+      await new Promise(res => {
+        let done = false;
+        const finish = () => { if (!done) { done = true; res(); } };
+        el.onloadeddata = () => { dur = Math.min(Math.max(el.duration || 3, 1), 30); finish(); };
+        el.onloadedmetadata = () => { dur = Math.min(Math.max(el.duration || 3, 1), 30); };
+        el.onerror = finish;
+        setTimeout(finish, 2500);
+      });
     } else {
       el = new Image();
       el.src = url;
@@ -762,15 +798,29 @@ let lastTs = 0;
 let lastClipIdx = -1;
 
 function startPlay(exportDest = null) {
+  if (!state.clips.length) {
+    toast("영상을 먼저 추가해 주세요!");
+    return;
+  }
+  ensureAudio();
   state.playing = true;
-  state.playhead = 0;
+  if (state.playhead >= totalDuration()) state.playhead = 0;
   lastClipIdx = -1;
   lastTs = performance.now();
   document.getElementById("btnPlay").textContent = "⏸";
 
+  const firstInfo = getClipAt(state.playhead);
+  if (firstInfo && firstInfo.clip.type === "video" && firstInfo.clip.el) {
+    try {
+      firstInfo.clip.el.currentTime = firstInfo.localT;
+      firstInfo.clip.el.playbackRate = firstInfo.clip.speed || 1;
+      firstInfo.clip.el.play().catch(() => {});
+    } catch (e) {}
+  }
+
   const step = now => {
     if (!state.playing) return;
-    const dt = (now - lastTs) / 1000;
+    const dt = Math.min(0.1, (now - lastTs) / 1000);
     lastTs = now;
     state.playhead += dt;
     const tot = totalDuration();
@@ -783,20 +833,31 @@ function startPlay(exportDest = null) {
       lastClipIdx = info.idx;
       state.sel = info.idx;
       renderTimeline();
+      state.clips.forEach((c, idx) => {
+        if (idx !== info.idx && c.type === "video" && c.el) {
+          try { c.el.pause(); } catch (e) {}
+        }
+      });
       if (info.clip.type === "video" && info.clip.el) {
-        info.clip.el.currentTime = 0;
-        info.clip.el.playbackRate = info.clip.speed || 1;
-        info.clip.el.play().catch(() => {});
+        try {
+          info.clip.el.currentTime = info.localT;
+          info.clip.el.playbackRate = info.clip.speed || 1;
+          info.clip.el.play().catch(() => {});
+        } catch (e) {}
       }
       playSfx(info.clip.sfx, exportDest);
       if (info.clip.ttsBuffer && audioCtx) {
-        const src = audioCtx.createBufferSource();
-        src.buffer = info.clip.ttsBuffer;
-        src.playbackRate.value = state.ttsSpeed;
-        src.connect(audioCtx.destination);
-        if (exportDest) src.connect(exportDest);
-        src.start();
+        try {
+          const src = audioCtx.createBufferSource();
+          src.buffer = info.clip.ttsBuffer;
+          src.playbackRate.value = state.ttsSpeed;
+          src.connect(audioCtx.destination);
+          if (exportDest) src.connect(exportDest);
+          src.start();
+        } catch (e) {}
       }
+    } else if (info && info.clip.type === "video" && info.clip.el && info.clip.el.paused) {
+      info.clip.el.play().catch(() => {});
     }
     drawFrame(state.playhead);
     updateTransport();
@@ -1082,7 +1143,7 @@ function startDrag(clientX, clientY) {
 function moveDrag(clientX, clientY) {
   if (!dragTarget) return;
   const clip = state.clips[state.sel];
-  if (!clip) { d.innerHTML = `<div style="text-align:center;color:var(--muted);padding:48px 12px;font-size:13px;">위 화면이나 <b>+ 영상/사진 추가</b>를 눌러<br>편집할 릴스 클립을 먼저 올려 주세요.</div>`; return; }
+  if (!clip) return;
   const pt = canvasPoint(clientX, clientY);
   if (dragTarget === "sticker") {
     clip.stickerX = Math.max(40, Math.min(cv.width - 40, pt.x - dragOffX));
