@@ -176,6 +176,7 @@
 
 <input type="file" id="fileInput" accept="video/*,image/*" multiple hidden>
 <input type="file" id="audioInput" accept="audio/*" hidden>
+<input type="file" id="stickerInput" accept="image/*" hidden>
 <audio id="samplePlayer" preload="none"></audio>
 
 <script>
@@ -438,6 +439,25 @@ document.getElementById("audioInput").addEventListener("change", async e => {
   renderDrawer();
 });
 
+document.getElementById("stickerInput").addEventListener("change", async e => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  const clip = state.clips[state.sel];
+  if (!clip) return;
+  const url = URL.createObjectURL(f);
+  const img = new Image();
+  img.src = url;
+  await new Promise(res => { img.onload = res; img.onerror = res; });
+  clip.stickerImg = img;
+  clip.sticker = "custom";
+  clip.stickerX = clip.stickerX ?? 270;
+  clip.stickerY = clip.stickerY ?? 480;
+  e.target.value = "";
+  drawFrame(state.playhead);
+  renderDrawer();
+  toast("내 짤 스티커가 올라갔어요! 화면에서 드래그해 보세요");
+});
+
 async function generateElevenTTS(clip) {
   const text = (clip.sub || "").replace(/\n/g, " ").trim();
   if (!text) return toast("먼저 자막 대본을 적어주세요!");
@@ -677,7 +697,12 @@ function drawFrame(t) {
     cx.translate(sx, sy);
     cx.scale(popS, popS);
     cx.textAlign = "center";
-    if (clip.sticker === "cat") {
+    if (clip.sticker === "custom" && clip.stickerImg && clip.stickerImg.complete) {
+      const baseW = 140;
+      const ratio = clip.stickerImg.naturalHeight / Math.max(1, clip.stickerImg.naturalWidth);
+      const w = baseW, h = baseW * ratio;
+      cx.drawImage(clip.stickerImg, -w / 2, -h / 2, w, h);
+    } else if (clip.sticker === "cat") {
       cx.font = "72px sans-serif"; cx.fillText("🐱", 0, 12);
       cx.font = "44px sans-serif"; cx.fillText("🕶️", 0, -4);
       cx.font = "26px sans-serif"; cx.fillText("✨", -36, -34);
@@ -1010,6 +1035,7 @@ function splitClipAtPlayhead() {
     subEn: "",
     sfx: "none",
     sticker: "none",
+    stickerImg: null,
     ttsBlobUrl: null,
     ttsBuffer: null
   };
@@ -1154,13 +1180,20 @@ function renderDrawer() {
           <button type="button" class="btn" id="btnCenterSt" style="width:100%">위치 초기화</button>
         </div>
       </div>
-      <div class="field"><label class="lbl">저작권 프리 밈 스티커</label>
+      <div class="field"><label class="lbl">저작권 프리 밈 스티커 &amp; 내 그림/짤</label>
+        <div class="chips" style="margin-bottom:6px;">
+          <button class="chip ${clip.sticker==="custom"?"active":""}" id="btnCustomSticker">🖼️ 내 그림/짤 넣기</button>
+          ${clip.sticker==="custom" ? `<button class="chip" id="btnRemoveSticker" style="color:#F87171">❌ 짤 빼기</button>` : ""}
+        </div>
         <div class="chips">${STICKERS.map(s => `<button class="chip ${clip.sticker===s.id?"active":""}" data-st="${s.id}">${s.name}</button>`).join("")}</div>
       </div>
     `;
     d.querySelectorAll("[data-fr]").forEach(b => b.onclick = () => { clip.frame = b.dataset.fr; drawFrame(state.playhead); renderDrawer(); });
     d.querySelectorAll("[data-mo]").forEach(b => b.onclick = () => { clip.motion = b.dataset.mo; drawFrame(state.playhead); renderDrawer(); });
     d.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { clip.sticker = b.dataset.st; drawFrame(state.playhead); renderDrawer(); });
+    document.getElementById("btnCustomSticker").onclick = () => document.getElementById("stickerInput").click();
+    const rmSt = document.getElementById("btnRemoveSticker");
+    if (rmSt) rmSt.onclick = () => { clip.sticker = "none"; clip.stickerImg = null; drawFrame(state.playhead); renderDrawer(); };
     document.getElementById("inStScale").oninput = e => { clip.stickerScale = Number(e.target.value); document.getElementById("lblStScale").textContent = Math.round(clip.stickerScale*100)+"%"; drawFrame(state.playhead); };
     document.getElementById("btnCenterSt").onclick = () => { clip.stickerX = 435; clip.stickerY = 620; drawFrame(state.playhead); toast("스티커 위치 초기화!"); };
   }
