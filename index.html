@@ -247,35 +247,7 @@ const VOICES = [
   { id: "calmf", name: "조근조근 감성/개구리톤", elevenId: "21m00Tcm4TlvDq8ikWAM", sample: "samples/calmf-13x.mp3", desc: "차분하게 빠져드는 독백 톤" }
 ];
 
-const DEFAULT_CLIPS = () => ([
-  {
-    id: uid(), type: "demo", color: "#1E222B", duration: 2.8, speed: 1.0, mute: true,
-    comment: "실내 플리마켓 실화",
-    sub: "주문 0건 맞고\n플리마켓 나온 사장",
-    subEn: "Starting from zero orders.",
-    sfx: "sparkle", frame: "dot_heart", motion: "zoom", sticker: "cat",
-    subX: 270, subY: 735, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
-    ttsBlobUrl: null, ttsBuffer: null
-  },
-  {
-    id: uid(), type: "demo", color: "#2A1F1A", duration: 2.6, speed: 1.0, mute: true,
-    comment: "근데 반응 미침",
-    sub: "손님들이 실물 보자마자\n바로 착용해 봄",
-    subEn: "Everyone tried it on right away.",
-    sfx: "wow", frame: "full", motion: "highlight", sticker: "sparkle",
-    subX: 270, subY: 735, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
-    ttsBlobUrl: null, ttsBuffer: null
-  },
-  {
-    id: uid(), type: "demo", color: "#151922", duration: 2.6, speed: 1.0, mute: true,
-    comment: "결국 완판각",
-    sub: "써지컬 316L은\n직접 봐야 진가가 나옴",
-    subEn: "316L Surgical Steel · BLINGNANA",
-    sfx: "tada", frame: "vignette", motion: "flash", sticker: "party",
-    subX: 270, subY: 735, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
-    ttsBlobUrl: null, ttsBuffer: null
-  }
-]);
+const DEFAULT_CLIPS = () => ([]);
 
 
 let state = {
@@ -492,10 +464,26 @@ function getClipAt(t) {
 }
 
 function drawFrame(t) {
+  const W = cv.width, H = cv.height;
+  if (!state.clips.length) {
+    cx.clearRect(0, 0, W, H);
+    cx.fillStyle = "#14161D";
+    cx.fillRect(0, 0, W, H);
+    cx.fillStyle = "#FF6B00";
+    cx.font = "700 42px sans-serif";
+    cx.textAlign = "center";
+    cx.fillText("🎬", W / 2, H / 2 - 42);
+    cx.fillStyle = "#FFFFFF";
+    cx.font = "800 22px Pretendard, sans-serif";
+    cx.fillText("여기를 눌러 영상·사진 추가", W / 2, H / 2 + 12);
+    cx.fillStyle = "#8E94A3";
+    cx.font = "500 15px Pretendard, sans-serif";
+    cx.fillText("올리면 자막·TTS·효과음을 바로 입힐 수 있어요", W / 2, H / 2 + 46);
+    return;
+  }
   const info = getClipAt(t);
   if (!info) return;
   const { clip, localT, dur } = info;
-  const W = cv.width, H = cv.height;
   const p = Math.min(1, localT / Math.max(dur, 0.1));
 
   cx.save();
@@ -902,7 +890,7 @@ document.querySelector(".tabs").addEventListener("click", e => {
 function renderDrawer() {
   const d = document.getElementById("drawer");
   const clip = state.clips[state.sel];
-  if (!clip) return;
+  if (!clip) { d.innerHTML = `<div style="text-align:center;color:var(--muted);padding:48px 12px;font-size:13px;">위 화면이나 <b>+ 영상/사진 추가</b>를 눌러<br>편집할 릴스 클립을 먼저 올려 주세요.</div>`; return; }
 
   if (state.tab === "clips") {
     d.innerHTML = `
@@ -1067,6 +1055,7 @@ function canvasPoint(clientX, clientY) {
 }
 
 function startDrag(clientX, clientY) {
+  if (!state.clips.length) { document.getElementById("fileInput").click(); return true; }
   const clip = state.clips[state.sel];
   if (!clip) return false;
   const pt = canvasPoint(clientX, clientY);
@@ -1093,7 +1082,7 @@ function startDrag(clientX, clientY) {
 function moveDrag(clientX, clientY) {
   if (!dragTarget) return;
   const clip = state.clips[state.sel];
-  if (!clip) return;
+  if (!clip) { d.innerHTML = `<div style="text-align:center;color:var(--muted);padding:48px 12px;font-size:13px;">위 화면이나 <b>+ 영상/사진 추가</b>를 눌러<br>편집할 릴스 클립을 먼저 올려 주세요.</div>`; return; }
   const pt = canvasPoint(clientX, clientY);
   if (dragTarget === "sticker") {
     clip.stickerX = Math.max(40, Math.min(cv.width - 40, pt.x - dragOffX));
