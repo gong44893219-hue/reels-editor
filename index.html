@@ -1136,8 +1136,13 @@ function renderDrawer() {
           </select>
         </div>
       </div>
-      <div class="field"><label class="lbl">자막/더빙 대본 (1~2줄)</label><textarea id="inSub">${escapeHtml(clip.sub)}</textarea></div>
-      <div class="field"><label class="lbl">영어 서브 자막 (레퍼런스 릴스 스타일용)</label><input type="text" id="inSubEn" value="${escapeAttr(clip.subEn || "")}"></div>
+      <div class="field"><label class="lbl">자막/더빙 대본 (1~2줄 · 쓰면 영어 자동 번역)</label><textarea id="inSub">${escapeHtml(clip.sub)}</textarea></div>
+      <div class="field"><label class="lbl">영어 서브 자막 (자동 생성 · 직접 수정 가능)</label>
+        <div style="display:flex;gap:6px;">
+          <input type="text" id="inSubEn" value="${escapeAttr(clip.subEn || "")}" placeholder="한글 자막을 쓰면 자동으로 채워져요">
+          <button type="button" class="btn" id="btnReTrans" style="flex-shrink:0">🔄 번역</button>
+        </div>
+      </div>
       <div class="field"><label class="lbl">자막 스타일 &amp; 포인트 컬러</label>
         <div class="chips" style="margin-bottom:6px;">
           ${SUB_STYLES.map(s => `<button class="chip ${state.subStyle===s.id?"active":""}" data-ss="${s.id}">${s.name}</button>`).join("")}
@@ -1160,8 +1165,20 @@ function renderDrawer() {
     `;
     document.getElementById("inComment").oninput = e => { clip.comment = e.target.value; drawFrame(state.playhead); renderTimeline(); };
     document.getElementById("inPos").onchange = e => { state.subPos = e.target.value; clip.subX = 270; clip.subY = e.target.value === "top" ? 235 : 705; drawFrame(state.playhead); };
-    document.getElementById("inSub").oninput = e => { clip.sub = e.target.value; drawFrame(state.playhead); };
-    document.getElementById("inSubEn").oninput = e => { clip.subEn = e.target.value; drawFrame(state.playhead); };
+    document.getElementById("inSub").oninput = e => {
+      clip.sub = e.target.value;
+      drawFrame(state.playhead);
+      scheduleAutoTranslate(clip);
+    };
+    document.getElementById("inSubEn").oninput = e => {
+      clip.subEn = e.target.value;
+      clip.manualSubEn = Boolean(e.target.value.trim());
+      drawFrame(state.playhead);
+    };
+    document.getElementById("btnReTrans").onclick = () => {
+      clip.manualSubEn = false;
+      runAutoTranslate(clip, true);
+    };
     d.querySelectorAll("[data-ss]").forEach(b => b.onclick = () => { state.subStyle = b.dataset.ss; drawFrame(state.playhead); renderDrawer(); });
     d.querySelectorAll("[data-col]").forEach(b => b.onclick = () => { state.accent = b.dataset.col; document.documentElement.style.setProperty("--accent", state.accent); drawFrame(state.playhead); renderDrawer(); });
     d.querySelectorAll("[data-fn]").forEach(b => b.onclick = () => { state.font = b.dataset.fn; drawFrame(state.playhead); renderDrawer(); });
@@ -1251,6 +1268,50 @@ document.getElementById("btnReset").addEventListener("click", () => {
   renderAll();
   toast("새 프로젝트로 초기화됐어요");
 });
+
+let transTimer = null;
+function scheduleAutoTranslate(clip) {
+  if (clip.manualSubEn) return;
+  clearTimeout(transTimer);
+  transTimer = setTimeout(() => runAutoTranslate(clip, false), 500);
+}
+
+async function runAutoTranslate(clip, showToast) {
+  const raw = (clip.sub || "").replace(/\n/g, " ").trim();
+  if (!raw || raw === "자막을 입력하세요" || raw === "새 구간 자막") {
+    clip.subEn = "";
+    const enEl = document.getElementById("inSubEn");
+    if (enEl && state.clips[state.sel] === clip) enEl.value = "";
+    drawFrame(state.playhead);
+    return;
+  }
+  let en = "";
+  try {
+    const r = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=en&dt=t&q=${encodeURIComponent(raw)}`);
+    if (r.ok) {
+      const j = await r.json();
+      if (Array.isArray(j?.[0])) en = j[0].map(x => x?.[0] || "").join("").trim();
+    }
+  } catch (e) {}
+  if (!en) {
+    try {
+      const r2 = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(raw)}&langpair=ko|en`);
+      if (r2.ok) {
+        const j2 = await r2.json();
+        en = (j2?.responseData?.translatedText || "").trim();
+      }
+    } catch (e) {}
+  }
+  if (en) {
+    clip.subEn = en;
+    const enEl = document.getElementById("inSubEn");
+    if (enEl && state.clips[state.sel] === clip) enEl.value = en;
+    drawFrame(state.playhead);
+    if (showToast) toast("영어 자막으로 번역됐어요!");
+  } else if (showToast) {
+    toast("잠시 후 다시 눌러 주세요");
+  }
+}
 
 function renderAll() {
   renderTimeline();
