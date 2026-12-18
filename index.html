@@ -55,7 +55,7 @@
 
   .stage-wrap {
     flex: 1; min-height: 0; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; padding: 8px 12px 4px;
+    align-items: center; justify-content: center; padding: 4px 8px 2px;
     position: relative;
   }
   .canvas-box {
@@ -99,9 +99,12 @@
   }
 
   .drawer {
-    height: 230px; flex-shrink: 0; overflow-y: auto;
+    height: 195px; flex-shrink: 0; overflow-y: auto;
     background: var(--panel); padding: 10px 14px;
   }
+  body.expanded .timeline,
+  body.expanded .drawer { display: none; }
+  body.expanded .stage-wrap { padding: 4px; }
   .tabs {
     display: grid; grid-template-columns: repeat(4, 1fr);
     border-top: 1px solid var(--line); background: var(--bg); flex-shrink: 0;
@@ -146,6 +149,7 @@
   <header>
     <div class="brand">🎬 <span>BLINGNANA</span> 릴스 편집기</div>
     <div class="head-acts">
+      <button class="btn" id="btnZoom">🔍 크게</button>
       <button class="btn" id="btnReset">초기화</button>
       <button class="btn btn-accent" id="btnExport">내보내기</button>
     </div>
@@ -1235,6 +1239,11 @@ function renderDrawer() {
   }
 }
 
+document.getElementById("btnZoom").addEventListener("click", () => {
+  const on = document.body.classList.toggle("expanded");
+  document.getElementById("btnZoom").textContent = on ? "🔽 편집창" : "🔍 크게";
+});
+
 document.getElementById("btnReset").addEventListener("click", () => {
   stopPlay();
   state.clips = DEFAULT_CLIPS();
@@ -1273,7 +1282,7 @@ function startDrag(clientX, clientY) {
   const sx = clip.stickerX ?? 435, sy = clip.stickerY ?? 620;
   const subX = clip.subX ?? 270, subY = clip.subY ?? (state.subPos === "top" ? 235 : 705);
 
-  if (clip.sticker && clip.sticker !== "none" && Math.hypot(pt.x - sx, pt.y - sy) < 85) {
+  if (clip.sticker && clip.sticker !== "none" && Math.hypot(pt.x - sx, pt.y - sy) < Math.max(85, 75 * (clip.stickerScale || 1))) {
     dragTarget = "sticker";
     dragOffX = pt.x - sx;
     dragOffY = pt.y - sy;
