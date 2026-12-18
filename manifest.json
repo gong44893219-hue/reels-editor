@@ -1,0 +1,15 @@
+{
+  "name": "블링나나 릴스 편집기",
+  "short_name": "릴스 스튜디오",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0D0E12",
+  "theme_color": "#0D0E12",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

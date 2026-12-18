@@ -1,0 +1,964 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0D0E12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<title>블링나나 릴스 편집기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@700&family=Jua&family=Nanum+Pen+Script&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+<style>
+  :root {
+    --bg: #0D0E12;
+    --panel: #16181F;
+    --card: #1F222C;
+    --line: rgba(255,255,255,.08);
+    --text: #F5F6FA;
+    --muted: #8E94A3;
+    --accent: #FF6B00;
+    --green: #10B981;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: Pretendard, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  .app {
+    display: flex; flex-direction: column;
+    height: 100dvh; max-width: 520px; margin: 0 auto;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 14px; border-bottom: 1px solid var(--line);
+    flex-shrink: 0;
+  }
+  .brand { font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+  .brand span { color: var(--accent); }
+  .head-acts { display: flex; gap: 6px; align-items: center; }
+  .btn {
+    border: 0; border-radius: 10px; padding: 7px 12px;
+    font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+    background: var(--card); color: var(--text);
+  }
+  .btn-accent { background: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  .stage-wrap {
+    flex: 1; min-height: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; padding: 8px 12px 4px;
+    position: relative;
+  }
+  .canvas-box {
+    height: 100%; max-height: 100%; aspect-ratio: 9 / 16;
+    background: #000; border-radius: 14px; overflow: hidden;
+    position: relative; box-shadow: 0 12px 32px rgba(0,0,0,.6);
+    border: 1px solid var(--line);
+  }
+  canvas { width: 100%; height: 100%; display: block; }
+  .transport {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    padding: 6px 6px 2px; flex-shrink: 0;
+  }
+  .play-toggle {
+    width: 34px; height: 34px; border-radius: 50%; border: 0;
+    background: var(--accent); color: #fff; font-weight: 800; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .time-lbl { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 72px; }
+  .prog {
+    flex: 1; height: 6px; background: var(--card); border-radius: 99px; overflow: hidden; cursor: pointer;
+  }
+  .prog-fill { height: 100%; width: 0%; background: var(--accent); }
+
+  .timeline {
+    display: flex; gap: 6px; overflow-x: auto; padding: 6px 12px;
+    border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+    background: var(--panel); flex-shrink: 0;
+  }
+  .clip-pill {
+    flex-shrink: 0; min-width: 82px; max-width: 110px;
+    background: var(--card); border: 1.5px solid transparent;
+    border-radius: 10px; padding: 6px 8px; cursor: pointer;
+  }
+  .clip-pill.active { border-color: var(--accent); background: rgba(255,107,0,.12); }
+  .clip-pill-t { font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .clip-pill-m { font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .add-clip-pill {
+    flex-shrink: 0; border: 1px dashed var(--muted); background: transparent; color: var(--text);
+    border-radius: 10px; padding: 6px 12px; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+
+  .drawer {
+    height: 230px; flex-shrink: 0; overflow-y: auto;
+    background: var(--panel); padding: 10px 14px;
+  }
+  .tabs {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    border-top: 1px solid var(--line); background: var(--bg); flex-shrink: 0;
+  }
+  .tab {
+    border: 0; background: transparent; color: var(--muted);
+    padding: 10px 4px; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+  }
+  .tab.active { color: var(--accent); }
+
+  .field { margin-bottom: 10px; }
+  .lbl { font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 5px; display: block; }
+  input[type="text"], input[type="password"], input[type="number"], select, textarea {
+    width: 100%; border: 1px solid var(--line); background: var(--card); color: var(--text);
+    border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 13px;
+  }
+  textarea { resize: none; min-height: 48px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    border: 0; background: var(--card); color: var(--text);
+    border-radius: 999px; padding: 6px 11px; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .chip.active { background: var(--accent); color: #fff; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .voice-card {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--card); border-radius: 10px; padding: 8px 10px; margin-bottom: 6px;
+    border: 1.5px solid transparent; cursor: pointer;
+  }
+  .voice-card.active { border-color: var(--accent); }
+  .status-bar {
+    position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
+    background: rgba(16,185,129,.95); color: #fff; font-size: 12px; font-weight: 700;
+    padding: 7px 14px; border-radius: 999px; z-index: 50; display: none;
+  }
+</style>
+</head>
+<body>
+<div class="status-bar" id="toast"></div>
+<div class="app">
+  <header>
+    <div class="brand">🎬 <span>BLINGNANA</span> 릴스 편집기</div>
+    <div class="head-acts">
+      <button class="btn" id="btnReset">초기화</button>
+      <button class="btn btn-accent" id="btnExport">내보내기</button>
+    </div>
+  </header>
+
+  <div class="stage-wrap">
+    <div class="canvas-box">
+      <canvas id="cv" width="540" height="960"></canvas>
+    </div>
+    <div class="transport">
+      <button class="play-toggle" id="btnPlay">▶</button>
+      <div class="time-lbl" id="timeLbl">0.0 / 0.0s</div>
+      <div class="prog" id="progBar"><div class="prog-fill" id="progFill"></div></div>
+    </div>
+  </div>
+
+  <div class="timeline" id="timeline"></div>
+
+  <div class="drawer" id="drawer"></div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="clips"><span>🎞️</span>클립</button>
+    <button class="tab" data-tab="subs"><span>💬</span>자막·폰트</button>
+    <button class="tab" data-tab="fx"><span>✨</span>효과·스티커</button>
+    <button class="tab" data-tab="tts"><span>🎙️</span>TTS·효과음</button>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept="video/*,image/*" multiple hidden>
+<input type="file" id="audioInput" accept="audio/*" hidden>
+<audio id="samplePlayer" preload="none"></audio>
+
+<script>
+const SFX_LIST = [
+  { id: "none", name: "없음" },
+  { id: "sparkle", name: "✨ 오프닝 뾰로롱" },
+  { id: "whoosh", name: "💨 화면전환 휙!" },
+  { id: "wow", name: "💚 감탄 와~" },
+  { id: "boom", name: "🔥 충격 Vine Boom" },
+  { id: "huh", name: "❓ 당황 띠용" },
+  { id: "dundun", name: "🌧️ 위기 두둥!" },
+  { id: "chaching", name: "💸 차칭! 코인" },
+  { id: "ding", name: "🟨 정답 딩!" },
+  { id: "pop", name: "💬 말풍선 팝" },
+  { id: "tada", name: "🎉 대성공 타다!" }
+];
+
+const STICKERS = [
+  { id: "none", name: "없음" },
+  { id: "cat", name: "😎 선글라스 냥이" },
+  { id: "sparkle", name: "✨ 반짝이" },
+  { id: "fire", name: "🔥 불꽃" },
+  { id: "qmark", name: "❓ 물음표 ????" },
+  { id: "coin", name: "💸 돈·코인" },
+  { id: "party", name: "🎉 폭죽" }
+];
+
+const FRAMES = [
+  { id: "full", name: "9:16 풀스크린" },
+  { id: "dot_heart", name: "도트 + 하트게이지" },
+  { id: "vignette", name: "다크 비네팅" },
+  { id: "bw", name: "흑백 반전" }
+];
+
+const MOTIONS = [
+  { id: "none", name: "기본" },
+  { id: "zoom", name: "줌인 펀치" },
+  { id: "shake", name: "흔들림" },
+  { id: "flash", name: "플래시" },
+  { id: "highlight", name: "노란 형광펜 밑줄" }
+];
+
+const FONTS = [
+  { id: "Pretendard", name: "프리텐다드" },
+  { id: "Jua", name: "배민 주아" },
+  { id: "Do Hyeon", name: "배민 도현" },
+  { id: "Black Han Sans", name: "블랙한산스" },
+  { id: "Gaegu", name: "개구(손글씨)" },
+  { id: "Nanum Pen Script", name: "나눔펜(손글씨)" }
+];
+
+const SUB_STYLES = [
+  { id: "white_box", name: "각진 흰 네모" },
+  { id: "ref_myeme", name: "레퍼런스 릴스(한+영)" },
+  { id: "outline", name: "외곽선 강조" },
+  { id: "neon", name: "네온 글로우" }
+];
+
+const VOICES = [
+  { id: "adam", name: "에담(Adam) 1.5x 스타일", elevenId: "pNInz6obpgDQGcFmaJgB", sample: "samples/adam-15x.mp3", desc: "릴스 국룰 중저음 남자 톤" },
+  { id: "puck", name: "하이텐션 남자 1.4x", elevenId: "TxGEqnHWrfWFTfGW9XjX", sample: "samples/puck-14x.mp3", desc: "빠르고 에너지 있는 후킹 톤" },
+  { id: "hostm", name: "쇼츠 진행자 남자", elevenId: "ErXwobaYiN019PkySvjV", sample: "samples/hostm-14x.mp3", desc: "친근한 리뷰/설명 톤" },
+  { id: "mzf", name: "MZ 하이톤 여자 1.4x", elevenId: "EXAVITQu4vr4xnSDxMaL", sample: "samples/mzf-14x.mp3", desc: "요즘 릴스 썰·개그 인기 톤" },
+  { id: "livelyf", name: "통통 튀는 여자(다은톤)", elevenId: "MF3mGyEYCl7XYWbV9V6O", sample: "samples/livelyf-13x.mp3", desc: "밝고 상큼한 광고·추천 톤" },
+  { id: "calmf", name: "조근조근 감성/개구리톤", elevenId: "21m00Tcm4TlvDq8ikWAM", sample: "samples/calmf-13x.mp3", desc: "차분하게 빠져드는 독백 톤" }
+];
+
+const DEFAULT_CLIPS = () => ([
+  {
+    id: uid(), type: "demo", color: "#1E222B", duration: 2.8, speed: 1.0, mute: true,
+    comment: "실내 플리마켓 실화",
+    sub: "주문 0건 맞고\n플리마켓 나온 사장",
+    subEn: "Starting from zero orders.",
+    sfx: "sparkle", frame: "dot_heart", motion: "zoom", sticker: "cat",
+    ttsBlobUrl: null, ttsBuffer: null
+  },
+  {
+    id: uid(), type: "demo", color: "#2A1F1A", duration: 2.6, speed: 1.0, mute: true,
+    comment: "근데 반응 미침",
+    sub: "손님들이 실물 보자마자\n바로 착용해 봄",
+    subEn: "Everyone tried it on right away.",
+    sfx: "wow", frame: "full", motion: "highlight", sticker: "sparkle",
+    ttsBlobUrl: null, ttsBuffer: null
+  },
+  {
+    id: uid(), type: "demo", color: "#151922", duration: 2.6, speed: 1.0, mute: true,
+    comment: "결국 완판각",
+    sub: "써지컬 316L은\n직접 봐야 진가가 나옴",
+    subEn: "316L Surgical Steel · BLINGNANA",
+    sfx: "tada", frame: "vignette", motion: "flash", sticker: "party",
+    ttsBlobUrl: null, ttsBuffer: null
+  }
+]);
+
+let state = {
+  clips: DEFAULT_CLIPS(),
+  sel: 0,
+  tab: "clips",
+  accent: "#FF6B00",
+  font: "Pretendard",
+  subStyle: "ref_myeme",
+  subPos: "top", // top (중상단 안전위치) | bottom
+  voiceId: "adam",
+  ttsSpeed: 1.5,
+  elevenKey: localStorage.getItem("eleven_key") || "",
+  playing: false,
+  playhead: 0
+};
+
+function uid() { return Math.random().toString(36).slice(2, 9); }
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.style.display = "none", 2200);
+}
+
+// WebAudio SFX 엔진 (저작권 프리 100% 실시간 합성)
+let audioCtx = null;
+let masterDest = null;
+function ensureAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AC();
+    masterDest = audioCtx.createMediaStreamDestination();
+  }
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+
+function playSfx(id, destNode = null) {
+  if (!id || id === "none") return;
+  const ctx = ensureAudio();
+  const out = destNode || ctx.destination;
+  const now = ctx.currentTime;
+
+  const tone = (freq, dur, type = "sine", start = 0, vol = 0.25, endFreq = null) => {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, now + start);
+    if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, now + start + dur);
+    g.gain.setValueAtTime(vol, now + start);
+    g.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+    o.connect(g);
+    g.connect(ctx.destination);
+    if (masterDest && destNode === masterDest) g.connect(masterDest);
+    o.start(now + start);
+    o.stop(now + start + dur);
+  };
+
+  if (id === "sparkle") {
+    [1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.22, "triangle", i * 0.06, 0.18));
+  } else if (id === "whoosh") {
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 0.28, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const flt = ctx.createBiquadFilter(); flt.type = "bandpass";
+    flt.frequency.setValueAtTime(300, now);
+    flt.frequency.exponentialRampToValueAtTime(2400, now + 0.25);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.35, now);
+    src.connect(flt); flt.connect(g); g.connect(ctx.destination);
+    if (masterDest && destNode === masterDest) g.connect(masterDest);
+    src.start(now);
+  } else if (id === "wow") {
+    tone(523, 0.18, "sine", 0, 0.2, 784);
+    tone(784, 0.28, "triangle", 0.12, 0.22, 1046);
+  } else if (id === "boom") {
+    tone(130, 0.55, "sine", 0, 0.5, 36);
+    tone(65, 0.5, "triangle", 0, 0.35, 28);
+  } else if (id === "huh") {
+    tone(320, 0.24, "triangle", 0, 0.25, 580);
+  } else if (id === "dundun") {
+    tone(196, 0.2, "sawtooth", 0, 0.18);
+    tone(185, 0.45, "sawtooth", 0.22, 0.22, 140);
+  } else if (id === "chaching") {
+    tone(1568, 0.12, "sine", 0, 0.22);
+    tone(2093, 0.35, "sine", 0.09, 0.25);
+  } else if (id === "ding") {
+    tone(1318, 0.4, "sine", 0, 0.25);
+  } else if (id === "pop") {
+    tone(420, 0.09, "sine", 0, 0.3, 880);
+  } else if (id === "tada") {
+    [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.38, "triangle", i * 0.08, 0.2));
+  }
+}
+
+// 파일 업로드 처리
+document.getElementById("fileInput").addEventListener("change", async e => {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+  for (const file of files) {
+    const url = URL.createObjectURL(file);
+    const isVid = file.type.startsWith("video/");
+    let el = null;
+    let dur = 3.0;
+    if (isVid) {
+      el = document.createElement("video");
+      el.src = url; el.muted = true; el.playsInline = true; el.preload = "auto";
+      await new Promise(res => { el.onloadedmetadata = () => { dur = Math.min(Math.max(el.duration || 3, 1), 15); res(); }; el.onerror = res; });
+    } else {
+      el = new Image();
+      el.src = url;
+      await new Promise(res => { el.onload = res; el.onerror = res; });
+    }
+    const clip = {
+      id: uid(), type: isVid ? "video" : "image", el, name: file.name,
+      duration: Number(dur.toFixed(1)), speed: 1.0, mute: true,
+      comment: "포인트 한 줄", sub: "자막을 입력하세요", subEn: "",
+      sfx: "pop", frame: "full", motion: "zoom", sticker: "none",
+      ttsBlobUrl: null, ttsBuffer: null
+    };
+    if (state.clips.length === 3 && state.clips.every(c => c.type === "demo")) {
+      state.clips = [clip];
+      state.sel = 0;
+    } else {
+      state.clips.push(clip);
+      state.sel = state.clips.length - 1;
+    }
+  }
+  e.target.value = "";
+  renderAll();
+  toast("클립이 추가됐어요!");
+});
+
+document.getElementById("audioInput").addEventListener("change", async e => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  const clip = state.clips[state.sel];
+  const arr = await f.arrayBuffer();
+  const ctx = ensureAudio();
+  clip.ttsBuffer = await ctx.decodeAudioData(arr.slice(0));
+  clip.ttsBlobUrl = URL.createObjectURL(f);
+  toast("오디오가 이 클립에 들어갔어요!");
+  e.target.value = "";
+  renderDrawer();
+});
+
+async function generateElevenTTS(clip) {
+  const text = (clip.sub || "").replace(/\n/g, " ").trim();
+  if (!text) return toast("먼저 자막 대본을 적어주세요!");
+  if (!state.elevenKey) {
+    // Web Speech API fallback preview
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "ko-KR";
+      u.rate = state.ttsSpeed;
+      window.speechSynthesis.speak(u);
+      toast("무료 브라우저 TTS로 미리 재생해요! (저장용은 ElevenLabs 키 입력)");
+    } else {
+      toast("ElevenLabs API 키를 입력하면 MP3로 바로 생성돼요!");
+    }
+    return;
+  }
+  const v = VOICES.find(x => x.id === state.voiceId) || VOICES[0];
+  toast("ElevenLabs TTS 생성 중...");
+  try {
+    const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${v.elevenId}`, {
+      method: "POST",
+      headers: {
+        "xi-api-key": state.elevenKey,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        text,
+        model_id: "eleven_multilingual_v2",
+        voice_settings: { stability: 0.45, similarity_boost: 0.78 }
+      })
+    });
+    if (!res.ok) throw new Error("API 오류 (" + res.status + ")");
+    const buf = await res.arrayBuffer();
+    const ctx = ensureAudio();
+    clip.ttsBuffer = await ctx.decodeAudioData(buf.slice(0));
+    clip.ttsBlobUrl = URL.createObjectURL(new Blob([buf], { type: "audio/mpeg" }));
+    const adjDur = Math.max(1.2, Number((clip.ttsBuffer.duration / state.ttsSpeed + 0.15).toFixed(1)));
+    clip.duration = adjDur;
+    toast("TTS 생성 & 컷 길이 맞춤 완료!");
+    renderAll();
+  } catch (err) {
+    toast("생성 실패: " + err.message);
+  }
+}
+
+// 캔버스 렌더링 엔진
+const cv = document.getElementById("cv");
+const cx = cv.getContext("2d");
+
+function totalDuration() {
+  return state.clips.reduce((a, c) => a + (Number(c.duration) || 2), 0);
+}
+
+function getClipAt(t) {
+  let acc = 0;
+  for (let i = 0; i < state.clips.length; i++) {
+    const d = Number(state.clips[i].duration) || 2;
+    if (t < acc + d || i === state.clips.length - 1) {
+      return { idx: i, clip: state.clips[i], localT: Math.max(0, t - acc), dur: d };
+    }
+    acc += d;
+  }
+  return null;
+}
+
+function drawFrame(t) {
+  const info = getClipAt(t);
+  if (!info) return;
+  const { clip, localT, dur } = info;
+  const W = cv.width, H = cv.height;
+  const p = Math.min(1, localT / Math.max(dur, 0.1));
+
+  cx.save();
+  cx.clearRect(0, 0, W, H);
+
+  // 배경
+  if (clip.frame === "dot_heart") {
+    cx.fillStyle = "#DCE5E6";
+    cx.fillRect(0, 0, W, H);
+    cx.fillStyle = "rgba(0,0,0,0.14)";
+    for (let y = 20; y < H; y += 36) {
+      for (let x = 20; x < W; x += 36) {
+        cx.beginPath(); cx.arc(x, y, 4, 0, Math.PI * 2); cx.fill();
+      }
+    }
+  } else {
+    cx.fillStyle = clip.color || "#111";
+    cx.fillRect(0, 0, W, H);
+  }
+
+  // 모션 변환
+  cx.save();
+  let scale = 1, dx = 0, dy = 0;
+  if (clip.motion === "zoom") scale = 1 + p * 0.08;
+  if (clip.motion === "shake" && localT < 0.45) {
+    dx = Math.sin(localT * 65) * 10;
+    dy = Math.cos(localT * 55) * 7;
+  }
+  cx.translate(W / 2 + dx, H / 2 + dy);
+  cx.scale(scale, scale);
+  cx.translate(-W / 2, -H / 2);
+
+  if (clip.frame === "bw") cx.filter = "grayscale(100%) contrast(1.15)";
+
+  // 미디어 그리기
+  if (clip.type === "video" && clip.el && clip.el.readyState >= 2) {
+    drawMediaCover(clip.el, clip.frame === "dot_heart");
+  } else if (clip.type === "image" && clip.el && clip.el.complete) {
+    drawMediaCover(clip.el, clip.frame === "dot_heart");
+  } else {
+    // 데모 씬 비주얼
+    const boxY = clip.frame === "dot_heart" ? 260 : 180;
+    const boxH = clip.frame === "dot_heart" ? 390 : 560;
+    const grad = cx.createLinearGradient(0, boxY, W, boxY + boxH);
+    grad.addColorStop(0, "#242834");
+    grad.addColorStop(1, "#12141A");
+    cx.fillStyle = grad;
+    roundRect(cx, clip.frame === "dot_heart" ? 55 : 0, boxY, clip.frame === "dot_heart" ? W - 110 : W, boxH, clip.frame === "dot_heart" ? 16 : 0);
+    cx.fill();
+    cx.fillStyle = "rgba(255,255,255,0.16)";
+    cx.font = "700 18px Pretendard, sans-serif";
+    cx.textAlign = "center";
+    cx.fillText("BLINGNANA 9:16 REELS", W / 2, boxY + boxH / 2);
+  }
+  cx.restore();
+
+  // 도트+하트 게이지 오버레이 (레퍼런스 릴스 스타일)
+  if (clip.frame === "dot_heart") {
+    cx.fillStyle = "#1F2937";
+    cx.font = "800 18px Pretendard, sans-serif";
+    cx.textAlign = "center";
+    const pct = Math.round(40 + p * 60);
+    cx.fillText(`Loading... ${pct}%`, W / 2, 185);
+    const filled = Math.round(pct / 10);
+    cx.font = "20px sans-serif";
+    cx.fillText("🩷".repeat(Math.min(filled, 10)) + "🤍".repeat(Math.max(0, 10 - filled)), W / 2, 222);
+  }
+
+  // 비네팅
+  if (clip.frame === "vignette") {
+    const rg = cx.createRadialGradient(W/2, H/2, W*0.25, W/2, H/2, H*0.65);
+    rg.addColorStop(0, "rgba(0,0,0,0)");
+    rg.addColorStop(1, "rgba(0,0,0,0.72)");
+    cx.fillStyle = rg;
+    cx.fillRect(0, 0, W, H);
+  }
+
+  // 플래시
+  if (clip.motion === "flash" && localT < 0.22) {
+    cx.fillStyle = `rgba(255,255,255,${(1 - localT / 0.22) * 0.55})`;
+    cx.fillRect(0, 0, W, H);
+  }
+
+  // 스티커 (저작권 프리 캔버스/이모지 팝인)
+  if (clip.sticker && clip.sticker !== "none") {
+    const popS = localT < 0.18 ? 0.5 + (localT / 0.18) * 0.6 : 1.0;
+    cx.save();
+    cx.translate(W - 105, 620);
+    cx.scale(popS, popS);
+    cx.textAlign = "center";
+    if (clip.sticker === "cat") {
+      cx.font = "72px sans-serif"; cx.fillText("🐱", 0, 12);
+      cx.font = "44px sans-serif"; cx.fillText("🕶️", 0, -4);
+      cx.font = "26px sans-serif"; cx.fillText("✨", -36, -34);
+    } else {
+      const map = { sparkle: "✨", fire: "🔥", qmark: "❓❓", coin: "💸", party: "🎉" };
+      cx.font = "68px sans-serif";
+      cx.fillText(map[clip.sticker] || "✨", 0, 10);
+    }
+    cx.restore();
+  }
+
+  // 자막 + 상단 짧은 코멘트
+  drawSubtitles(clip, W, H, localT);
+  cx.restore();
+}
+
+function drawMediaCover(el, boxed) {
+  const W = cv.width, H = cv.height;
+  const vw = el.videoWidth || el.naturalWidth || W;
+  const vh = el.videoHeight || el.naturalHeight || H;
+  if (boxed) {
+    const bx = 55, by = 260, bw = W - 110, bh = 390;
+    cx.save();
+    roundRect(cx, bx, by, bw, bh, 16);
+    cx.clip();
+    const s = Math.max(bw / vw, bh / vh);
+    cx.drawImage(el, bx + (bw - vw * s) / 2, by + (bh - vh * s) / 2, vw * s, vh * s);
+    cx.restore();
+  } else {
+    const s = Math.max(W / vw, H / vh);
+    cx.drawImage(el, (W - vw * s) / 2, (H - vh * s) / 2, vw * s, vh * s);
+  }
+}
+
+function drawSubtitles(clip, W, H, localT) {
+  const baseY = state.subPos === "top" ? 235 : 705;
+  const fontName = state.font;
+
+  // 짧은 코멘트 (2~5자, 흰 글씨 + 검정 외곽선)
+  if (clip.comment) {
+    cx.font = `800 22px "${fontName}", Pretendard, sans-serif`;
+    cx.textAlign = "center";
+    cx.lineWidth = 5;
+    cx.strokeStyle = "#000000";
+    cx.strokeText(clip.comment, W / 2, baseY - 36);
+    cx.fillStyle = "#FFFFFF";
+    cx.fillText(clip.comment, W / 2, baseY - 36);
+  }
+
+  const lines = (clip.sub || "").split("\n").filter(Boolean).slice(0, 2);
+  if (!lines.length) return;
+
+  cx.font = `800 28px "${fontName}", Pretendard, sans-serif`;
+  cx.textAlign = "center";
+
+  lines.forEach((line, i) => {
+    const ly = baseY + i * 40;
+    const tw = cx.measureText(line).width;
+
+    if (clip.motion === "highlight") {
+      cx.fillStyle = "rgba(250, 204, 21, 0.85)";
+      cx.fillRect(W / 2 - tw / 2 - 4, ly - 10, tw + 8, 12);
+    }
+
+    if (state.subStyle === "white_box") {
+      cx.fillStyle = "#FFFFFF";
+      cx.fillRect(W / 2 - tw / 2 - 12, ly - 26, tw + 24, 34);
+      cx.fillStyle = "#111214";
+      cx.fillText(line, W / 2, ly);
+    } else if (state.subStyle === "ref_myeme") {
+      cx.lineWidth = 7;
+      cx.strokeStyle = "#000000";
+      cx.strokeText(line, W / 2, ly);
+      cx.fillStyle = i === 0 ? state.accent : "#FFFFFF";
+      cx.fillText(line, W / 2, ly);
+    } else if (state.subStyle === "neon") {
+      cx.shadowColor = state.accent;
+      cx.shadowBlur = 14;
+      cx.fillStyle = "#FFFFFF";
+      cx.fillText(line, W / 2, ly);
+      cx.shadowBlur = 0;
+    } else {
+      cx.lineWidth = 6;
+      cx.strokeStyle = "#000000";
+      cx.strokeText(line, W / 2, ly);
+      cx.fillStyle = "#FFFFFF";
+      cx.fillText(line, W / 2, ly);
+    }
+  });
+
+  // 레퍼런스 릴스 영어 서브 자막 (반투명 검정 박스 + 흰 이탤릭)
+  if (state.subStyle === "ref_myeme" && clip.subEn) {
+    const ey = baseY + lines.length * 40 + 6;
+    cx.font = `italic 600 18px Pretendard, sans-serif`;
+    const ew = cx.measureText(clip.subEn).width;
+    cx.fillStyle = "rgba(0,0,0,0.72)";
+    roundRect(cx, W / 2 - ew / 2 - 12, ey - 20, ew + 24, 28, 6);
+    cx.fill();
+    cx.fillStyle = "#FFFFFF";
+    cx.fillText(clip.subEn, W / 2, ey);
+  }
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+// 재생 루프
+let raf = null;
+let lastTs = 0;
+let lastClipIdx = -1;
+
+function startPlay(exportDest = null) {
+  state.playing = true;
+  state.playhead = 0;
+  lastClipIdx = -1;
+  lastTs = performance.now();
+  document.getElementById("btnPlay").textContent = "⏸";
+
+  const step = now => {
+    if (!state.playing) return;
+    const dt = (now - lastTs) / 1000;
+    lastTs = now;
+    state.playhead += dt;
+    const tot = totalDuration();
+    if (state.playhead >= tot) {
+      stopPlay();
+      return;
+    }
+    const info = getClipAt(state.playhead);
+    if (info && info.idx !== lastClipIdx) {
+      lastClipIdx = info.idx;
+      state.sel = info.idx;
+      renderTimeline();
+      if (info.clip.type === "video" && info.clip.el) {
+        info.clip.el.currentTime = 0;
+        info.clip.el.playbackRate = info.clip.speed || 1;
+        info.clip.el.play().catch(() => {});
+      }
+      playSfx(info.clip.sfx, exportDest);
+      if (info.clip.ttsBuffer && audioCtx) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = info.clip.ttsBuffer;
+        src.playbackRate.value = state.ttsSpeed;
+        src.connect(audioCtx.destination);
+        if (exportDest) src.connect(exportDest);
+        src.start();
+      }
+    }
+    drawFrame(state.playhead);
+    updateTransport();
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+
+function stopPlay() {
+  state.playing = false;
+  cancelAnimationFrame(raf);
+  document.getElementById("btnPlay").textContent = "▶";
+  state.clips.forEach(c => { if (c.type === "video" && c.el) c.el.pause(); });
+}
+
+document.getElementById("btnPlay").addEventListener("click", () => {
+  if (state.playing) stopPlay(); else startPlay();
+});
+
+// 실제 영상 파일 내보내기
+document.getElementById("btnExport").addEventListener("click", async () => {
+  const btn = document.getElementById("btnExport");
+  btn.disabled = true;
+  btn.textContent = "렌더링...";
+  ensureAudio();
+  const cStream = cv.captureStream(30);
+  const mixed = new MediaStream([
+    ...cStream.getVideoTracks(),
+    ...masterDest.stream.getAudioTracks()
+  ]);
+  const mime = MediaRecorder.isTypeSupported("video/mp4") ? "video/mp4"
+    : MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus") ? "video/webm;codecs=vp9,opus"
+    : "video/webm";
+  const rec = new MediaRecorder(mixed, { mimeType: mime, videoBitsPerSecond: 4000000 });
+  const chunks = [];
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  rec.onstop = () => {
+    const ext = mime.includes("mp4") ? "mp4" : "webm";
+    const blob = new Blob(chunks, { type: mime });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `blingnana-reels-${Date.now()}.${ext}`;
+    a.click();
+    btn.disabled = false;
+    btn.textContent = "내보내기";
+    toast("릴스 영상 저장 완료!");
+  };
+  rec.start();
+  startPlay(masterDest);
+  setTimeout(() => { if (rec.state === "recording") rec.stop(); }, totalDuration() * 1000 + 150);
+});
+
+function updateTransport() {
+  const tot = totalDuration();
+  document.getElementById("timeLbl").textContent = `${state.playhead.toFixed(1)} / ${tot.toFixed(1)}s`;
+  document.getElementById("progFill").style.width = `${tot ? (state.playhead / tot) * 100 : 0}%`;
+}
+
+function renderTimeline() {
+  const tl = document.getElementById("timeline");
+  tl.innerHTML = state.clips.map((c, i) => `
+    <div class="clip-pill ${i === state.sel ? "active" : ""}" data-ci="${i}">
+      <div class="clip-pill-t">${i + 1}. ${escapeHtml(c.comment || c.name || "클립")}</div>
+      <div class="clip-pill-m">${c.duration}s · ${c.sfx !== "none" ? "🔊" : "🔇"}</div>
+    </div>
+  `).join("") + `<button class="add-clip-pill" id="btnAddClip">+ 영상/사진 추가</button>`;
+}
+
+document.getElementById("timeline").addEventListener("click", e => {
+  if (e.target.id === "btnAddClip") return document.getElementById("fileInput").click();
+  const p = e.target.closest("[data-ci]");
+  if (!p) return;
+  state.sel = Number(p.dataset.ci);
+  let acc = 0;
+  for (let i = 0; i < state.sel; i++) acc += Number(state.clips[i].duration) || 2;
+  state.playhead = acc + 0.05;
+  drawFrame(state.playhead);
+  updateTransport();
+  renderTimeline();
+  renderDrawer();
+});
+
+document.querySelector(".tabs").addEventListener("click", e => {
+  const t = e.target.closest("[data-tab]");
+  if (!t) return;
+  state.tab = t.dataset.tab;
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x.dataset.tab === state.tab));
+  renderDrawer();
+});
+
+function renderDrawer() {
+  const d = document.getElementById("drawer");
+  const clip = state.clips[state.sel];
+  if (!clip) return;
+
+  if (state.tab === "clips") {
+    d.innerHTML = `
+      <div class="row2">
+        <div class="field"><label class="lbl">컷 길이 (초)</label><input type="number" step="0.2" min="0.5" max="15" id="inDur" value="${clip.duration}"></div>
+        <div class="field"><label class="lbl">영상 배속</label>
+          <select id="inSpeed">
+            <option value="1" ${clip.speed==1?"selected":""}>1.0x</option>
+            <option value="1.25" ${clip.speed==1.25?"selected":""}>1.25x</option>
+            <option value="1.5" ${clip.speed==1.5?"selected":""}>1.5x (빠름)</option>
+          </select>
+        </div>
+      </div>
+      <div class="chips">
+        <button class="chip ${clip.mute?"active":""}" id="btnMute">현장음 0 (음소거)</button>
+        <button class="chip" id="btnAddMedia">+ 영상/사진 추가</button>
+        ${state.clips.length > 1 ? `<button class="chip" id="btnDelClip" style="color:#F87171">이 컷 삭제</button>` : ""}
+      </div>
+    `;
+    document.getElementById("inDur").oninput = e => { clip.duration = Math.max(0.5, Number(e.target.value) || 2); renderTimeline(); updateTransport(); };
+    document.getElementById("inSpeed").onchange = e => { clip.speed = Number(e.target.value); };
+    document.getElementById("btnMute").onclick = () => { clip.mute = !clip.mute; renderDrawer(); };
+    document.getElementById("btnAddMedia").onclick = () => document.getElementById("fileInput").click();
+    const del = document.getElementById("btnDelClip");
+    if (del) del.onclick = () => { state.clips.splice(state.sel, 1); state.sel = Math.max(0, state.sel - 1); renderAll(); };
+  }
+  else if (state.tab === "subs") {
+    d.innerHTML = `
+      <div class="row2">
+        <div class="field"><label class="lbl">상단 코멘트 (2~5자)</label><input type="text" id="inComment" value="${escapeAttr(clip.comment)}"></div>
+        <div class="field"><label class="lbl">자막 위치</label>
+          <select id="inPos">
+            <option value="top" ${state.subPos==="top"?"selected":""}>중상단 안전위치</option>
+            <option value="bottom" ${state.subPos==="bottom"?"selected":""}>하단 안전위치</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label class="lbl">자막/더빙 대본 (1~2줄)</label><textarea id="inSub">${escapeHtml(clip.sub)}</textarea></div>
+      <div class="field"><label class="lbl">영어 서브 자막 (레퍼런스 릴스 스타일용)</label><input type="text" id="inSubEn" value="${escapeAttr(clip.subEn || "")}"></div>
+      <div class="field"><label class="lbl">자막 스타일 &amp; 포인트 컬러</label>
+        <div class="chips" style="margin-bottom:6px;">
+          ${SUB_STYLES.map(s => `<button class="chip ${state.subStyle===s.id?"active":""}" data-ss="${s.id}">${s.name}</button>`).join("")}
+        </div>
+        <div class="chips">
+          ${["#FF6B00","#10B981","#FACC15","#EC4899","#FFFFFF"].map(c => `<button class="chip ${state.accent===c?"active":""}" data-col="${c}" style="border:2px solid ${c}">●</button>`).join("")}
+        </div>
+      </div>
+      <div class="field"><label class="lbl">무료 폰트 (상업적 이용 가능)</label>
+        <div class="chips">${FONTS.map(f => `<button class="chip ${state.font===f.id?"active":""}" data-fn="${f.id}">${f.name}</button>`).join("")}</div>
+      </div>
+    `;
+    document.getElementById("inComment").oninput = e => { clip.comment = e.target.value; drawFrame(state.playhead); renderTimeline(); };
+    document.getElementById("inPos").onchange = e => { state.subPos = e.target.value; drawFrame(state.playhead); };
+    document.getElementById("inSub").oninput = e => { clip.sub = e.target.value; drawFrame(state.playhead); };
+    document.getElementById("inSubEn").oninput = e => { clip.subEn = e.target.value; drawFrame(state.playhead); };
+    d.querySelectorAll("[data-ss]").forEach(b => b.onclick = () => { state.subStyle = b.dataset.ss; drawFrame(state.playhead); renderDrawer(); });
+    d.querySelectorAll("[data-col]").forEach(b => b.onclick = () => { state.accent = b.dataset.col; document.documentElement.style.setProperty("--accent", state.accent); drawFrame(state.playhead); renderDrawer(); });
+    d.querySelectorAll("[data-fn]").forEach(b => b.onclick = () => { state.font = b.dataset.fn; drawFrame(state.playhead); renderDrawer(); });
+  }
+  else if (state.tab === "fx") {
+    d.innerHTML = `
+      <div class="field"><label class="lbl">프레임 &amp; 색감 (레퍼런스 도트+하트 포함)</label>
+        <div class="chips">${FRAMES.map(f => `<button class="chip ${clip.frame===f.id?"active":""}" data-fr="${f.id}">${f.name}</button>`).join("")}</div>
+      </div>
+      <div class="field"><label class="lbl">화면 모션 &amp; 강조</label>
+        <div class="chips">${MOTIONS.map(m => `<button class="chip ${clip.motion===m.id?"active":""}" data-mo="${m.id}">${m.name}</button>`).join("")}</div>
+      </div>
+      <div class="field"><label class="lbl">저작권 프리 밈 스티커</label>
+        <div class="chips">${STICKERS.map(s => `<button class="chip ${clip.sticker===s.id?"active":""}" data-st="${s.id}">${s.name}</button>`).join("")}</div>
+      </div>
+    `;
+    d.querySelectorAll("[data-fr]").forEach(b => b.onclick = () => { clip.frame = b.dataset.fr; drawFrame(state.playhead); renderDrawer(); });
+    d.querySelectorAll("[data-mo]").forEach(b => b.onclick = () => { clip.motion = b.dataset.mo; drawFrame(state.playhead); renderDrawer(); });
+    d.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { clip.sticker = b.dataset.st; drawFrame(state.playhead); renderDrawer(); });
+  }
+  else if (state.tab === "tts") {
+    d.innerHTML = `
+      <div class="field"><label class="lbl">이 컷 효과음 (저작권 프리 10종)</label>
+        <select id="inSfx">${SFX_LIST.map(s => `<option value="${s.id}" ${clip.sfx===s.id?"selected":""}>${s.name}</option>`).join("")}</select>
+      </div>
+      <div class="row2" style="margin-bottom:8px;">
+        <button class="btn btn-accent" id="btnGenTTS">🎙️ 이 컷 자동 TTS 생성</button>
+        <button class="btn" id="btnUploadAud">🎵 MP3 직접 넣기</button>
+      </div>
+      <div class="field"><label class="lbl">요즘 유행 TTS 보이스 (누르면 선택 · ▶ 미리듣기)</label>
+        ${VOICES.map(v => `
+          <div class="voice-card ${state.voiceId===v.id?"active":""}" data-vc="${v.id}">
+            <div><div style="font-size:12px;font-weight:700">${v.name}</div><div style="font-size:10px;color:var(--muted)">${v.desc}</div></div>
+            <button class="btn" data-sp="${v.sample}">▶</button>
+          </div>
+        `).join("")}
+      </div>
+      <div class="field"><label class="lbl">ElevenLabs API 키 (선택 · 에담 정품 1.5x 직결)</label>
+        <input type="password" id="inEleven" value="${escapeAttr(state.elevenKey)}" placeholder="sk_... (없으면 무료 내장 TTS 사용)">
+      </div>
+    `;
+    document.getElementById("inSfx").onchange = e => { clip.sfx = e.target.value; playSfx(clip.sfx); renderTimeline(); };
+    document.getElementById("btnGenTTS").onclick = () => generateElevenTTS(clip);
+    document.getElementById("btnUploadAud").onclick = () => document.getElementById("audioInput").click();
+    d.querySelectorAll("[data-sp]").forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      const sp = document.getElementById("samplePlayer");
+      sp.src = b.dataset.sp; sp.play().catch(() => {});
+    });
+    d.querySelectorAll("[data-vc]").forEach(c => c.onclick = () => { state.voiceId = c.dataset.vc; renderDrawer(); });
+    document.getElementById("inEleven").onchange = e => {
+      state.elevenKey = e.target.value.trim();
+      localStorage.setItem("eleven_key", state.elevenKey);
+      toast("API 키가 기기에 저장됐어요!");
+    };
+  }
+}
+
+document.getElementById("btnReset").addEventListener("click", () => {
+  stopPlay();
+  state.clips = DEFAULT_CLIPS();
+  state.sel = 0; state.playhead = 0;
+  renderAll();
+  toast("새 프로젝트로 초기화됐어요");
+});
+
+function renderAll() {
+  renderTimeline();
+  renderDrawer();
+  drawFrame(state.playhead);
+  updateTransport();
+}
+
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m])); }
+function escapeAttr(s) { return escapeHtml(s); }
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+renderAll();
+</script>
+</body>
+</html>
