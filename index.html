@@ -42,7 +42,7 @@
     padding: 8px 14px; border-bottom: 1px solid var(--line);
     flex-shrink: 0;
   }
-  .brand { font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+  .brand { font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
   .brand span { color: var(--accent); }
   .head-acts { display: flex; gap: 6px; align-items: center; }
   .btn {
@@ -254,7 +254,7 @@ const DEFAULT_CLIPS = () => ([
     sub: "주문 0건 맞고\n플리마켓 나온 사장",
     subEn: "Starting from zero orders.",
     sfx: "sparkle", frame: "dot_heart", motion: "zoom", sticker: "cat",
-    subX: 270, subY: 235, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
+    subX: 270, subY: 735, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
     ttsBlobUrl: null, ttsBuffer: null
   },
   {
@@ -263,7 +263,7 @@ const DEFAULT_CLIPS = () => ([
     sub: "손님들이 실물 보자마자\n바로 착용해 봄",
     subEn: "Everyone tried it on right away.",
     sfx: "wow", frame: "full", motion: "highlight", sticker: "sparkle",
-    subX: 270, subY: 235, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
+    subX: 270, subY: 735, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
     ttsBlobUrl: null, ttsBuffer: null
   },
   {
@@ -272,10 +272,11 @@ const DEFAULT_CLIPS = () => ([
     sub: "써지컬 316L은\n직접 봐야 진가가 나옴",
     subEn: "316L Surgical Steel · BLINGNANA",
     sfx: "tada", frame: "vignette", motion: "flash", sticker: "party",
-    subX: 270, subY: 235, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
+    subX: 270, subY: 735, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
     ttsBlobUrl: null, ttsBuffer: null
   }
 ]);
+
 
 let state = {
   clips: DEFAULT_CLIPS(),
@@ -395,7 +396,7 @@ document.getElementById("fileInput").addEventListener("change", async e => {
       duration: Number(dur.toFixed(1)), speed: 1.0, mute: true,
       comment: "포인트 한 줄", sub: "자막을 입력하세요", subEn: "",
       sfx: "pop", frame: "full", motion: "zoom", sticker: "none",
-      subX: 270, subY: 235, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
+      subX: 270, subY: 735, subScale: 1.0, stickerX: 435, stickerY: 620, stickerScale: 1.0,
       ttsBlobUrl: null, ttsBuffer: null
     };
     if (state.clips.length === 3 && state.clips.every(c => c.type === "demo")) {
@@ -588,10 +589,10 @@ function drawFrame(t) {
     cx.font = "800 18px Pretendard, sans-serif";
     cx.textAlign = "center";
     const pct = Math.round(40 + p * 60);
-    cx.fillText(`Loading... ${pct}%`, W / 2, 185);
+    cx.fillText(`Loading... ${pct}%`, W / 2, 118);
     const filled = Math.round(pct / 10);
     cx.font = "20px sans-serif";
-    cx.fillText("🩷".repeat(Math.min(filled, 10)) + "🤍".repeat(Math.max(0, 10 - filled)), W / 2, 222);
+    cx.fillText("🩷".repeat(Math.min(filled, 10)) + "🤍".repeat(Math.max(0, 10 - filled)), W / 2, 152);
   }
 
   // 비네팅
@@ -1055,61 +1056,85 @@ function escapeAttr(s) { return escapeHtml(s); }
 
 
 // 캔버스 터치/마우스 드래그로 자막·스티커 위치 직접 이동
-let dragTarget = null;
-let dragOffX = 0, dragOffY = 0;
 
-function canvasPoint(e) {
+
+function canvasPoint(clientX, clientY) {
   const rect = cv.getBoundingClientRect();
   return {
-    x: (e.clientX - rect.left) * (cv.width / rect.width),
-    y: (e.clientY - rect.top) * (cv.height / rect.height)
+    x: (clientX - rect.left) * (cv.width / rect.width),
+    y: (clientY - rect.top) * (cv.height / rect.height)
   };
 }
 
-cv.addEventListener("pointerdown", e => {
+function startDrag(clientX, clientY) {
   const clip = state.clips[state.sel];
-  if (!clip) return;
-  const pt = canvasPoint(e);
+  if (!clip) return false;
+  const pt = canvasPoint(clientX, clientY);
   const sx = clip.stickerX ?? 435, sy = clip.stickerY ?? 620;
   const subX = clip.subX ?? 270, subY = clip.subY ?? (state.subPos === "top" ? 235 : 705);
 
-  if (clip.sticker && clip.sticker !== "none" && Math.hypot(pt.x - sx, pt.y - sy) < 65) {
+  if (clip.sticker && clip.sticker !== "none" && Math.hypot(pt.x - sx, pt.y - sy) < 85) {
     dragTarget = "sticker";
     dragOffX = pt.x - sx;
     dragOffY = pt.y - sy;
-  } else if (Math.abs(pt.x - subX) < 200 && pt.y > subY - 80 && pt.y < subY + 130) {
+    drawFrame(state.playhead);
+    return true;
+  }
+  if (Math.abs(pt.x - subX) < 230 && pt.y > subY - 95 && pt.y < subY + 145) {
     dragTarget = "sub";
     dragOffX = pt.x - subX;
     dragOffY = pt.y - subY;
-  }
-  if (dragTarget) {
-    cv.setPointerCapture(e.pointerId);
     drawFrame(state.playhead);
+    return true;
   }
-});
+  return false;
+}
 
-cv.addEventListener("pointermove", e => {
+function moveDrag(clientX, clientY) {
   if (!dragTarget) return;
   const clip = state.clips[state.sel];
   if (!clip) return;
-  const pt = canvasPoint(e);
+  const pt = canvasPoint(clientX, clientY);
   if (dragTarget === "sticker") {
     clip.stickerX = Math.max(40, Math.min(cv.width - 40, pt.x - dragOffX));
     clip.stickerY = Math.max(60, Math.min(cv.height - 60, pt.y - dragOffY));
   } else if (dragTarget === "sub") {
     let nx = pt.x - dragOffX;
-    if (Math.abs(nx - cv.width / 2) < 12) nx = cv.width / 2; // 중앙 자석 스냅
+    if (Math.abs(nx - cv.width / 2) < 14) nx = cv.width / 2;
     clip.subX = Math.max(80, Math.min(cv.width - 80, nx));
     clip.subY = Math.max(90, Math.min(cv.height - 110, pt.y - dragOffY));
   }
   drawFrame(state.playhead);
-});
+}
 
 function endDrag() {
   if (!dragTarget) return;
   dragTarget = null;
   drawFrame(state.playhead);
 }
+
+cv.addEventListener("touchstart", e => {
+  if (e.touches.length === 1 && startDrag(e.touches[0].clientX, e.touches[0].clientY)) {
+    e.preventDefault();
+  }
+}, { passive: false });
+cv.addEventListener("touchmove", e => {
+  if (dragTarget && e.touches.length === 1) {
+    e.preventDefault();
+    moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, { passive: false });
+cv.addEventListener("touchend", endDrag);
+cv.addEventListener("touchcancel", endDrag);
+
+cv.addEventListener("pointerdown", e => {
+  if (e.pointerType === "touch") return;
+  if (startDrag(e.clientX, e.clientY)) cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener("pointermove", e => {
+  if (e.pointerType === "touch") return;
+  moveDrag(e.clientX, e.clientY);
+});
 cv.addEventListener("pointerup", endDrag);
 cv.addEventListener("pointercancel", endDrag);
 
