@@ -207,7 +207,9 @@ const FRAMES = [
   { id: "full", name: "9:16 풀스크린" },
   { id: "dot_heart", name: "도트 + 하트게이지" },
   { id: "vignette", name: "다크 비네팅" },
-  { id: "bw", name: "흑백 반전" }
+  { id: "bw", name: "흑백 반전" },
+  { id: "insta_mockup", name: "인스타 피드 목업" },
+  { id: "pink_frame", name: "네온 핑크 카드" }
 ];
 
 const MOTIONS = [
@@ -215,7 +217,8 @@ const MOTIONS = [
   { id: "zoom", name: "줌인 펀치" },
   { id: "shake", name: "흔들림" },
   { id: "flash", name: "플래시" },
-  { id: "highlight", name: "노란 형광펜 밑줄" }
+  { id: "highlight", name: "노란 형광펜 밑줄" },
+  { id: "slide_up", name: "슬라이드 팝업" }
 ];
 
 const FONTS = [
@@ -231,7 +234,8 @@ const SUB_STYLES = [
   { id: "white_box", name: "각진 흰 네모" },
   { id: "ref_myeme", name: "레퍼런스 릴스(한+영)" },
   { id: "outline", name: "외곽선 강조" },
-  { id: "neon", name: "네온 글로우" }
+  { id: "neon", name: "네온 글로우" },
+  { id: "thick_shadow", name: "두꺼운 테두리+그림자" }
 ];
 
 const VOICES = [
@@ -506,6 +510,27 @@ function drawFrame(t) {
         cx.beginPath(); cx.arc(x, y, 4, 0, Math.PI * 2); cx.fill();
       }
     }
+  } else if (clip.frame === "insta_mockup") {
+    cx.fillStyle = "#F8FAFC";
+    cx.fillRect(0, 0, W, H);
+    // 인스타 피드 상단 프로필 바
+    cx.fillStyle = "#111827";
+    cx.beginPath(); cx.arc(72, 168, 20, 0, Math.PI * 2); cx.fill();
+    cx.fillStyle = "#FF6B00";
+    cx.font = "800 13px Pretendard, sans-serif";
+    cx.textAlign = "center";
+    cx.fillText("BN", 72, 173);
+    cx.fillStyle = "#111827";
+    cx.font = "700 18px Pretendard, sans-serif";
+    cx.textAlign = "left";
+    cx.fillText("shop.blingnana", 104, 174);
+  } else if (clip.frame === "pink_frame") {
+    const pg = cx.createLinearGradient(0, 0, W, H);
+    pg.addColorStop(0, "#F9A8D4");
+    pg.addColorStop(0.5, "#FCE7F3");
+    pg.addColorStop(1, "#F472B6");
+    cx.fillStyle = pg;
+    cx.fillRect(0, 0, W, H);
   } else {
     cx.fillStyle = clip.color || "#111";
     cx.fillRect(0, 0, W, H);
@@ -515,6 +540,7 @@ function drawFrame(t) {
   cx.save();
   let scale = 1, dx = 0, dy = 0;
   if (clip.motion === "zoom") scale = 1 + p * 0.08;
+  if (clip.motion === "slide_up" && localT < 0.25) dy = (1 - localT / 0.25) * 45;
   if (clip.motion === "shake" && localT < 0.45) {
     dx = Math.sin(localT * 65) * 10;
     dy = Math.cos(localT * 55) * 7;
@@ -527,18 +553,19 @@ function drawFrame(t) {
 
   // 미디어 그리기
   if (clip.type === "video" && clip.el && clip.el.readyState >= 2) {
-    drawMediaCover(clip.el, clip.frame === "dot_heart");
+    drawMediaCover(clip.el, clip.frame === "dot_heart" || clip.frame === "insta_mockup" || clip.frame === "pink_frame");
   } else if (clip.type === "image" && clip.el && clip.el.complete) {
-    drawMediaCover(clip.el, clip.frame === "dot_heart");
+    drawMediaCover(clip.el, clip.frame === "dot_heart" || clip.frame === "insta_mockup" || clip.frame === "pink_frame");
   } else {
     // 데모 씬 비주얼
-    const boxY = clip.frame === "dot_heart" ? 260 : 180;
-    const boxH = clip.frame === "dot_heart" ? 390 : 560;
+    const boxed = clip.frame === "dot_heart" || clip.frame === "insta_mockup" || clip.frame === "pink_frame";
+    const boxY = boxed ? 210 : 180;
+    const boxH = boxed ? 460 : 560;
     const grad = cx.createLinearGradient(0, boxY, W, boxY + boxH);
     grad.addColorStop(0, "#242834");
     grad.addColorStop(1, "#12141A");
     cx.fillStyle = grad;
-    roundRect(cx, clip.frame === "dot_heart" ? 55 : 0, boxY, clip.frame === "dot_heart" ? W - 110 : W, boxH, clip.frame === "dot_heart" ? 16 : 0);
+    roundRect(cx, boxed ? 48 : 0, boxY, boxed ? W - 96 : W, boxH, boxed ? 18 : 0);
     cx.fill();
     cx.fillStyle = "rgba(255,255,255,0.16)";
     cx.font = "700 18px Pretendard, sans-serif";
@@ -546,6 +573,14 @@ function drawFrame(t) {
     cx.fillText("BLINGNANA 9:16 REELS", W / 2, boxY + boxH / 2);
   }
   cx.restore();
+
+  // 인스타 피드 하단 좋아요·댓글 바
+  if (clip.frame === "insta_mockup") {
+    cx.fillStyle = "#111827";
+    cx.font = "700 20px Pretendard, sans-serif";
+    cx.textAlign = "left";
+    cx.fillText("♡ 478   💬 12   ✈️ 24", 54, 706);
+  }
 
   // 도트+하트 게이지 오버레이 (레퍼런스 릴스 스타일)
   if (clip.frame === "dot_heart") {
@@ -611,7 +646,7 @@ function drawMediaCover(el, boxed) {
   const vw = el.videoWidth || el.naturalWidth || W;
   const vh = el.videoHeight || el.naturalHeight || H;
   if (boxed) {
-    const bx = 55, by = 260, bw = W - 110, bh = 390;
+    const bx = 48, by = 210, bw = W - 96, bh = 460;
     cx.save();
     roundRect(cx, bx, by, bw, bh, 16);
     cx.clip();
@@ -683,6 +718,16 @@ function drawSubtitles(clip, W, H, localT) {
       cx.fillStyle = "#FFFFFF";
       cx.fillText(line, 0, ly);
       cx.shadowBlur = 0;
+    } else if (state.subStyle === "thick_shadow") {
+      cx.shadowColor = "rgba(0,0,0,0.65)";
+      cx.shadowBlur = 10;
+      cx.shadowOffsetY = 3;
+      cx.lineWidth = 8;
+      cx.strokeStyle = "#000000";
+      cx.strokeText(line, 0, ly);
+      cx.fillStyle = "#FFFFFF";
+      cx.fillText(line, 0, ly);
+      cx.shadowBlur = 0; cx.shadowOffsetY = 0;
     } else {
       cx.lineWidth = 6;
       cx.strokeStyle = "#000000";
