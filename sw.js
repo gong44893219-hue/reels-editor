@@ -1,4 +1,4 @@
-const CACHE = "reels-editor-v11";
+const CACHE = "reels-editor-v12";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", e => {
